@@ -452,6 +452,7 @@ final class AppModel {
         await categorize()
         DiaryStore.record(self)
         startRules()
+        startWatchingApps()
         await RuleEngine.evaluate(self)
         feedWidget()
         lastFullScan = .now
@@ -722,6 +723,62 @@ final class AppModel {
                 await UpdatePrompt.automaticIfDue()
             }
         }
+    }
+
+    // MARK: 应用文件夹有变化
+
+    @ObservationIgnored private var appWatcher: AppFolderWatcher?
+    @ObservationIgnored private var appRefreshTask: Task<Void, Never>?
+
+    /// 应用程序、输入法文件夹里装进、删掉应用时，不等全量重扫，马上只刷新应用列表。
+    /// 全量扫描按时间判断（见 didBecomeActive），刚装的应用以前要等一小时或重开 Adieu 才出现
+    func startWatchingApps() {
+        guard appWatcher == nil, !useSample else { return }
+        let home = FileManager.default.homeDirectoryForCurrentUser
+        let roots = [URL(filePath: "/Applications"), home.appending(path: "Applications")] + InputMethods.roots(home: home)
+        appWatcher = AppFolderWatcher(roots: roots) { [weak self] in self?.appFoldersChanged() }
+    }
+
+    private func appFoldersChanged() {
+        // 拷贝一个应用要好几秒，等文件夹安静 2 秒再读，免得读到拷了一半的包
+        appRefreshTask?.cancel()
+        appRefreshTask = Task {
+            try? await Task.sleep(for: .seconds(2))
+            guard !Task.isCancelled else { return }
+            await refreshAppList()
+        }
+    }
+
+    /// 只重列应用：没变的沿用已经算好的大小，新装的和版本变了的重新统计。
+    /// 残留也跟着重扫：刚装回来的应用，它的数据不能再当成“应用已经不在了”默认勾着
+    func refreshAppList() async {
+        if scanInFlight || appsLoading {
+            // 正在全量扫描，扫完再看一次，免得漏掉这次变化
+            try? await Task.sleep(for: .seconds(5))
+            return appFoldersChanged()
+        }
+        appsLoading = true
+        let running = Self.runningPaths()
+        let listed = await blocking { AppScanner.list(running: running) }
+        let old = Dictionary(apps.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
+        var fresh: [AppItem] = []
+        apps = listed.map { item in
+            if var kept = old[item.id], kept.meta == item.meta, kept.parts.map(\.path) == item.parts.map(\.path) {
+                kept.isRunning = item.isRunning
+                return kept
+            }
+            fresh.append(item)
+            return item
+        }
+        appsLoading = false
+        for item in fresh {
+            let measured = await blocking { AppScanner.measured(item) }
+            if let i = apps.firstIndex(where: { $0.id == measured.id }) { apps[i] = measured }
+        }
+        await loadLeftovers()
+        await categorize()
+        feedWidget()
+        HangLog.mark("应用列表已刷新：\(apps.count) 个，新统计 \(fresh.count) 个")
     }
 
     /// 上次全量扫描完成的时间。扫描要半分钟、磁盘读得多，所以按时间判断要不要重扫，不定时硬扫
