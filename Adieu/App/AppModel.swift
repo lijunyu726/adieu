@@ -652,10 +652,17 @@ final class AppModel {
             result.append(.init(id: "brew", label: "Homebrew", size: brew, color: t["brew"]!.color, hint: t["brew"]!.hint, link: .devTools))
         }
         let known = result.map(\.size).reduce(0, +)
-        let system = max(0, disk.used - known)
+        let residual = max(0, disk.used - known)
+        let rawSysParts = systemParts(space, total: residual)
+        let measuredSys = rawSysParts.filter { $0.label != "其他" }.compactMap(\.size).reduce(0, +)
+        let overlap = residual < measuredSys
+        let system = max(measuredSys, residual)
+        let sysHint = overlap
+            ? String(localized: "已测出的系统卷与固定系统目录合计。因 APFS 共用存储或系统可清除空间，各分类直接相加会大于总已用空间，这里按已测出的系统项目显示。")
+            : String(localized: "已用空间减去上面几类，剩下的就是这一块，系统设置里叫“系统数据”。能看清的部分列在下面，每项都写了会不会自己变小、能不能删。")
         result.append(.init(id: "system", label: "macOS 系统与其他", size: system, color: t["system"]!.color,
-                            hint: "已用空间减去上面几类，剩下的就是这一块，系统设置里叫“系统数据”。能看清的部分列在下面，每项都写了会不会自己变小、能不能删。",
-                            parts: systemParts(space, total: system)))
+                            hint: sysHint,
+                            parts: rawSysParts))
         return result.sorted { $0.size > $1.size } + [free]
     }
 

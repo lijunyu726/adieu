@@ -233,10 +233,11 @@ private struct PermissionSettings: View {
     }
 
     private func refresh() async {
-        let now = await blocking { (fullDisk: Permissions.hasFullDiskAccess, automation: Permissions.automation) }
-        Self.known = now
-        fullDisk = now.fullDisk
-        automation = now.automation
+        let fullDiskNow = await blocking { Permissions.hasFullDiskAccess }
+        let autoNow = await Permissions.checkAutomation()
+        Self.known = (fullDisk: fullDiskNow, automation: autoNow)
+        fullDisk = fullDiskNow
+        automation = autoNow
         notifications = await Notifier.state()
     }
 }
@@ -316,6 +317,9 @@ private struct AgentAccessSection: View {
     @State private var copied = false
     @State private var auditEntries: [AgentAuditEntry] = []
     @State private var showAudit = false
+    @State private var skillTargets: [AdieuSkillInstaller.Target] = []
+    @State private var selectedSkillAgents: Set<String> = []
+    @State private var skillResult: String?
 
     private var helper: String { Bundle.main.bundleURL.appending(path: "Contents/MacOS/adieu-mcp").path }
 
@@ -334,14 +338,16 @@ private struct AgentAccessSection: View {
         1. Work out which MCP client you are, and register a stdio server named "adieu" with that command in your own official way, at user level so it works in every project. For example:
            - Claude Code: claude mcp add --scope user adieu -- \(quoted)
            - Codex CLI: codex mcp add adieu -- \(quoted)
+           - Antigravity: ~/.gemini/config/mcp_config.json (under "mcpServers": {"adieu": {"command": "\(helper)", "args": []}})
            - Cursor: ~/.cursor/mcp.json
            - Claude Desktop: ~/Library/Application Support/Claude/claude_desktop_config.json
            - Anything else: your MCP settings or config file, with an entry like {"command": "\(helper)"}
-        2. If an "adieu" server already exists, update it rather than adding a second one. When editing a JSON config file, keep every other server and setting. Make a backup copy first.
-        3. Check that it works: run
+        2. Also ensure the official "adieu" skill is installed in your user skills directory (Adieu can install it to ~/.agents/skills/adieu and link it for Codex, Claude Code, Antigravity, Kiro and DeepSeek Harness from Settings → General).
+        3. If an "adieu" server already exists, update it rather than adding a second one. When editing a JSON config file, keep every other server and setting. Make a backup copy first.
+        4. Check that it works: run
            printf '%s\\n' '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"setup","version":"1"}}}' | \(quoted)
            It should print one JSON line whose result.serverInfo.name is "adieu". This check does not touch any files.
-        4. Tell me what you changed, and whether you need to be restarted to load the new server.
+        5. Tell me what you changed, and whether you need to be restarted to load the new server.
 
         While setting up, do not call any Adieu tool that moves, renames or deletes files.
         """
@@ -371,6 +377,67 @@ private struct AgentAccessSection: View {
                     }
                     .frame(height: 140)
                     .background(Color.primary.opacity(0.04), in: .rect(cornerRadius: 8))
+                }
+                VStack(alignment: .leading, spacing: 8) {
+                    HStack {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("官方 adieu Skill").font(.subheadline.weight(.semibold))
+                            Text("自由勾选要接入的 agent，按三档安全协议调用 Adieu MCP。")
+                                .font(.caption).foregroundStyle(.secondary)
+                        }
+                        Spacer()
+                        let chosen = skillTargets.filter { selectedSkillAgents.contains($0.id) }
+                        let allChosenUpToDate = !chosen.isEmpty && chosen.allSatisfy(\.upToDate)
+                        Button(allChosenUpToDate ? String(localized: "已选均为最新") : String(localized: "安装 / 更新到已选（\(chosen.count)）")) {
+                            let outcome = AdieuSkillInstaller.installAll(targets: chosen)
+                            skillTargets = AdieuSkillInstaller.detect()
+                            if outcome.failed.isEmpty {
+                                skillResult = String(localized: "已安装或更新：\(outcome.installed.joined(separator: "、"))。")
+                            } else {
+                                skillResult = outcome.failed.map { "\($0.name)：\($0.reason)" }.joined(separator: "；")
+                            }
+                        }
+                        .disabled(chosen.isEmpty)
+                    }
+                    VStack(alignment: .leading, spacing: 6) {
+                        ForEach(skillTargets) { t in
+                            HStack(spacing: 8) {
+                                Toggle(isOn: Binding(
+                                    get: { selectedSkillAgents.contains(t.id) },
+                                    set: { on in
+                                        if on { selectedSkillAgents.insert(t.id) } else { selectedSkillAgents.remove(t.id) }
+                                    }
+                                )) {
+                                    Text(t.name).font(.callout)
+                                }
+                                .toggleStyle(.checkbox)
+                                if !t.detected {
+                                    Text("未检测到目录").font(.caption2).foregroundStyle(.secondary)
+                                }
+                                Spacer()
+                                if t.upToDate {
+                                    Label("已安装最新", systemImage: "checkmark.circle.fill")
+                                        .font(.caption).foregroundStyle(.green)
+                                } else if t.installed {
+                                    Label("有更新", systemImage: "arrow.triangle.2.circlepath.circle")
+                                        .font(.caption).foregroundStyle(.orange)
+                                } else {
+                                    Text("未安装").font(.caption).foregroundStyle(.secondary)
+                                }
+                            }
+                        }
+                    }
+                    .padding(10)
+                    .background(Color.primary.opacity(0.03), in: .rect(cornerRadius: 8))
+                    if let skillResult {
+                        Text(skillResult).font(.caption).foregroundStyle(.secondary)
+                    }
+                }
+                .onAppear {
+                    skillTargets = AdieuSkillInstaller.detect()
+                    if selectedSkillAgents.isEmpty {
+                        selectedSkillAgents = Set(skillTargets.filter(\.detected).map(\.id))
+                    }
                 }
                 DisclosureGroup(isExpanded: $showAudit) {
                     VStack(alignment: .leading, spacing: 8) {
