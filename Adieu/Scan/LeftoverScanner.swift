@@ -100,7 +100,7 @@ enum LeftoverScanner {
             for name in (try? fm.contentsOfDirectory(atPath: lib.appending(path: place).path)) ?? [] where !name.hasPrefix(".") {
                 if o.groups.contains(name.lowercased()) { continue }
                 let url = lib.appending(path: place).appending(path: name).standardizedFileURL
-                guard url.resolvingSymlinksInPath().path == url.path else { continue }
+                guard url.resolvingSymlinksInPath().path == url.path, !TrashService.isSystemProtected(url) else { continue }
                 var key = name
                 // UUID 命名的容器：按里面记的标识符算，认不出主人的不列
                 if place == "Containers", ContainerOwner.isUUID(name) {

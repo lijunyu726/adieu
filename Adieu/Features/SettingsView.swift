@@ -21,14 +21,16 @@ struct SettingsView: View {
 private struct SafetySettings: View {
     @Environment(AppModel.self) private var model
     @AppStorage("confirmAlways") private var confirmAlways = true
+    @AppStorage(ConfigRefScanner.settingKey) private var checkConfigRefs = true
 
     var body: some View {
         Form {
             Section {
                 LabeledContent("删除方式") { Text("直接删除，不进废纸篓，立刻腾出空间").foregroundStyle(.secondary) }
                 Toggle("删除前总是再确认一次", isOn: $confirmAlways)
+                Toggle("卸载后检查配置文件里的残留引用", isOn: $checkConfigRefs)
             } footer: {
-                Text("卸载应用、清理文件都是直接删掉，不用再去清空废纸篓，删了不能放回。所以默认删除前确认一次；侧边栏底部的“最近”里有每次删了什么。")
+                Text("卸载应用、清理文件都是直接删掉，不用再去清空废纸篓，删了不能放回。配置引用检查仅以只读方式扫描常见 Shell / Agent 配置并只展示行号，不显示文件内容。")
             }
             Section {
                 ForEach(model.protectedPaths, id: \.self) { p in
@@ -185,8 +187,8 @@ private struct PermissionSettings: View {
                 PermissionRow(
                     symbol: "key.fill", tint: .gray,
                     title: "管理员密码",
-                    detail: "不需要。系统目录里的后台服务，Adieu 只帮你在访达里找到，由你自己决定要不要动。",
-                    state: .granted, howTo: nil, action: nil, okText: "不需要")
+                    detail: "平时不需要。卸载 App Store 应用、系统目录里的输入法或失效后台配置时，系统会弹窗请求开机密码，Adieu 不接触密码。",
+                    state: .granted, howTo: nil, action: nil, okText: "按需")
             } footer: {
                 Text(asking ? "等你在系统弹窗里选择…" : "授权完回到这里，状态会自动刷新。")
             }
@@ -312,6 +314,8 @@ private struct AgentAccessSection: View {
     @Environment(AppModel.self) private var model
     @AppStorage(AgentTools.settingKey) private var enabled = false
     @State private var copied = false
+    @State private var auditEntries: [AgentAuditEntry] = []
+    @State private var showAudit = false
 
     private var helper: String { Bundle.main.bundleURL.appending(path: "Contents/MacOS/adieu-mcp").path }
 
@@ -368,6 +372,54 @@ private struct AgentAccessSection: View {
                     .frame(height: 140)
                     .background(Color.primary.opacity(0.04), in: .rect(cornerRadius: 8))
                 }
+                DisclosureGroup(isExpanded: $showAudit) {
+                    VStack(alignment: .leading, spacing: 8) {
+                        HStack {
+                            Text("只记录工具名、结果与目标路径，不记录文件内容（最多 300 条）。")
+                                .font(.caption).foregroundStyle(.secondary)
+                            Spacer()
+                            Button("刷新") { auditEntries = AgentAuditStore.load() }
+                            Button("清空") {
+                                AgentAuditStore.clear()
+                                auditEntries = []
+                            }
+                            .disabled(auditEntries.isEmpty)
+                        }
+                        if auditEntries.isEmpty {
+                            Text("还没有 agent 调用记录。").font(.caption).foregroundStyle(.secondary)
+                        } else {
+                            ScrollView {
+                                VStack(alignment: .leading, spacing: 6) {
+                                    ForEach(auditEntries.prefix(50)) { entry in
+                                        VStack(alignment: .leading, spacing: 2) {
+                                            HStack {
+                                                Text(entry.tool).font(.caption.monospaced().bold())
+                                                Text(entry.outcome.rawValue).font(.caption2)
+                                                    .foregroundStyle(entry.outcome == .failed || entry.outcome == .denied ? .red : .secondary)
+                                                Spacer()
+                                                Text(entry.date.formatted(.dateTime.month().day().hour().minute()))
+                                                    .font(.caption2).foregroundStyle(.secondary)
+                                            }
+                                            if !entry.targetPaths.isEmpty {
+                                                Text(entry.targetPaths.joined(separator: ", "))
+                                                    .font(.caption2.monospaced()).foregroundStyle(.secondary)
+                                                    .lineLimit(1).truncationMode(.middle)
+                                            }
+                                        }
+                                        Divider()
+                                    }
+                                }
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                            }
+                            .frame(maxHeight: 160)
+                        }
+                    }
+                    .padding(.top, 4)
+                } label: {
+                    Text("Agent 调用记录（\(auditEntries.count) 条）")
+                }
+                .onAppear { auditEntries = AgentAuditStore.load() }
+                .onChange(of: showAudit) { _, open in if open { auditEntries = AgentAuditStore.load() } }
             }
         } header: {
             Text("Agent（MCP）")

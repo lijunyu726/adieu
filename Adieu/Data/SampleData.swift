@@ -366,6 +366,8 @@ extension Sample {
         case .codex: root = ".codex"
         case .claudeCode: root = ".claude"
         case .deepSeekHarness: root = ".dsh"
+        case .kiro: root = ".kiro"
+        case .antigravity: root = ".gemini/config"
         }
         let original = URL(filePath: "/Users/demo/\(root)/skills/\(name)")
         let entry = URL(filePath: "/Users/demo/\(root)/\(active ? "skills" : "adieu-disabled-skills")/\(name)")

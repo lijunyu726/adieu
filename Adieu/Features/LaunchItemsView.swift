@@ -37,6 +37,9 @@ struct LaunchItemsView: View {
             .padding(32)
         }
         .task { if !loginLoaded { await loadLogin() } }
+        .onChange(of: model.loginItemsRevision) { _, _ in
+            Task { await loadLogin() }
+        }
     }
 
     // MARK: 登录项

@@ -407,6 +407,8 @@ final class AppModel {
     var spaceLoading = false
     var leftovers: [LeftoverGroup] = []
     var launchGroups: [LaunchGroup] = []
+    /// MCP 或外部修改登录项后递增，触发“开机与后台”页面实时刷新
+    var loginItemsRevision = 0
     var devTools: [DevTool] = []
     var leftoversLoading = false
     var launchLoading = false
@@ -502,29 +504,36 @@ final class AppModel {
 
     /// 依次执行一个工具的清理步骤：命令直接跑，目录直接删除；前后对比记一笔。
     /// 几个工具可以同时清，所以腾出的空间按这个工具自己清理前后的占用算，不看磁盘剩余（会混进别的工具腾出的）
-    func runDev(_ tool: DevTool) async {
-        guard !devRunning.contains(tool.id), !tool.actions.isEmpty else { return }
+    func runDev(_ tool: DevTool, actions overrideActions: [DevAction]? = nil) async {
+        let actions = overrideActions ?? tool.actions
+        guard !devRunning.contains(tool.id), !actions.isEmpty else { return }
         devRunning.insert(tool.id)
         defer { devRunning.remove(tool.id) }
         let before = tool.total
         var log: [String] = []
         var trashed: [TrashedFile] = []
-        var failed: [String] = []
-        for action in tool.actions {
+        var failed: [(cmd: String, reason: String?)] = []
+        for action in actions {
             log.append("$ " + action.display)
             switch action {
             case .command(let exe, let args):
                 let out = await blocking { Shell.run(exe, args) }
                 if let out, out.busy {
-                    log.append(String(localized: "缓存正在被别的程序使用（比如正在运行的 Python 程序或编辑器插件），没有清。关掉它们后再试。"))
-                    failed.append(action.display)
+                    let msg = String(localized: "缓存正在被运行中的程序使用（如终端、MCP 服务或编辑器插件），请关闭后再试。")
+                    log.append(msg)
+                    failed.append((action.display, msg))
                 } else if let out {
                     let text = (out.out + out.err).split(separator: "\n").suffix(4).joined(separator: "\n")
                     if !text.isEmpty { log.append(text) }
-                    if out.status != 0 { log.append(String(localized: "（退出码 \(out.status)）")); failed.append(action.display) }
+                    if out.status != 0 {
+                        let msg = String(localized: "退出码 \(out.status)")
+                        log.append("（\(msg)）")
+                        failed.append((action.display, text.isEmpty ? msg : text))
+                    }
                 } else {
-                    log.append(String(localized: "（没能运行或超时）"))
-                    failed.append(action.display)
+                    let msg = String(localized: "未能启动或执行超时")
+                    log.append("（\(msg)）")
+                    failed.append((action.display, msg))
                 }
             case .trash(let paths):
                 let r = await delete(paths.map { URL(filePath: $0) })
@@ -536,10 +545,10 @@ final class AppModel {
         refreshDisk()
         await loadDev()
         let after = devTools.first { $0.id == tool.id }?.total ?? 0
-        let commandsRan = tool.actions.contains { if case .command = $0 { return true } else { return false } }
+        let commandsRan = actions.contains { if case .command = $0 { return true } else { return false } }
         var entry = HistoryEntry(date: .now, title: String(localized: "清理 \(tool.name)"), source: "开发工具", files: trashed)
         if commandsRan {
-            entry.commandNote = String(localized: "运行了 \(tool.actions.compactMap { if case .command = $0 { return $0.display } else { return nil } }.joined(separator: "、"))")
+            entry.commandNote = String(localized: "运行了 \(actions.compactMap { if case .command = $0 { return $0.display } else { return nil } }.joined(separator: "、"))")
             entry.commandFreed = max(0, before - after)
         }
         history.insert(entry, at: 0)
@@ -548,7 +557,11 @@ final class AppModel {
         // 只跑了命令（npm cache clean 之类）也算删完了，和删文件响同一声
         if !trashed.isEmpty || (commandsRan && failed.isEmpty) { DeleteSound.play() }
         if !failed.isEmpty {
-            notice = String(localized: "\(tool.name) 有 \(failed.count) 条命令没有成功，对应的缓存还在：") + "\n" + failed.map { "· \($0)" }.joined(separator: "\n")
+            let details = failed.map { item in
+                if let reason = item.reason { return "· \(item.cmd)\n  \(reason)" }
+                return "· \(item.cmd)"
+            }.joined(separator: "\n")
+            notice = String(localized: "\(tool.name) 有 \(failed.count) 条命令没有成功，对应的缓存还在：\n") + details
         }
     }
 

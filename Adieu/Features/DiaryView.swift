@@ -67,6 +67,36 @@ struct DiaryView: View {
                         }
                         .padding(.vertical, 12)
                     }
+                    if let diff = DiaryStore.latestDiff(model), !diff.movers.isEmpty {
+                        VStack(alignment: .leading, spacing: 8) {
+                            HStack {
+                                Text("较上次扫描变化（\(diff.from.formatted(.dateTime.month().day())) → \(diff.to.formatted(.dateTime.month().day()))）")
+                                    .font(.callout.weight(.semibold))
+                                    .foregroundStyle(.secondary)
+                                Spacer()
+                                Text((diff.delta >= 0 ? "+" : "−") + abs(diff.delta).gbText)
+                                    .font(.callout.monospacedDigit().weight(.semibold))
+                                    .foregroundStyle(diff.delta > 0 ? .red : .green)
+                            }
+                            ForEach(Array(diff.movers.prefix(5).enumerated()), id: \.offset) { _, x in
+                                HStack {
+                                    Text((x.delta > 0 ? "+" : "−") + abs(x.delta).gbText)
+                                        .font(.caption.monospacedDigit().weight(.semibold))
+                                        .foregroundStyle(x.delta > 0 ? .red : .green)
+                                        .frame(width: 72, alignment: .leading)
+                                    Text(Copy.text(x.name)).font(.callout).lineLimit(1)
+                                    Spacer()
+                                    if x.delta > 0, let link = x.link {
+                                        Button("查看") { model.sheet = nil; model.section = link }
+                                            .buttonStyle(.link).font(.caption)
+                                    }
+                                }
+                            }
+                        }
+                        .padding(14)
+                        .background(.quaternary.opacity(0.35), in: .rect(cornerRadius: 12))
+                        .padding(.top, 14)
+                    }
                     if let best = model.goalCandidates.filter({ $0.safety == .safe }).max(by: { $0.size < $1.size }) {
                         VStack(alignment: .leading, spacing: 10) {
                             Text("下周只做一件事：\(best.title)，大约能拿回 \(best.size.gbText)。").font(.system(size: 16, design: .serif))

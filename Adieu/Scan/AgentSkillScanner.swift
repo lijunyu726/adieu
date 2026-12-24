@@ -37,6 +37,8 @@ struct AgentSkillScanner: Sendable {
             .init(root: root("CODEX_HOME", ".codex"), bundleAgents: [.codex]),
             .init(root: root("CLAUDE_CONFIG_DIR", ".claude"), bundleAgents: [.claudeCode]),
             .init(root: root("DSH_HOME", ".dsh"), bundleAgents: [.deepSeekHarness], flatAgents: [.deepSeekHarness]),
+            .init(root: root("KIRO_HOME", ".kiro"), bundleAgents: [.kiro]),
+            .init(root: root("ANTIGRAVITY_CONFIG_DIR", ".gemini/config"), bundleAgents: [.antigravity]),
             .init(root: shared, bundleAgents: dshShared == shared ? [.codex, .deepSeekHarness] : [.codex],
                   flatAgents: dshShared == shared ? [.deepSeekHarness] : [])
         ]
@@ -142,6 +144,7 @@ struct AgentSkillScanner: Sendable {
     }
 
     private static func invocation(_ agent: SkillAgent, bundle: URL, metadata: SkillMetadata?) throws -> SkillInvocation {
+        guard agent.supportsInvocationSetting else { return .automatic }
         if agent == .codex {
             let path = policyFile(bundle)
             guard FileManager.default.fileExists(atPath: path.path) else { return .automatic }

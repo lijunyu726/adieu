@@ -35,9 +35,13 @@ enum HistoryStore {
         return (try? JSONDecoder().decode([HistoryEntry].self, from: data)) ?? []
     }
 
+    /// 单文件历史记录上限，防止长期使用无限膨胀
+    private static let maxEntries = 500
+
     static func save(_ entries: [HistoryEntry]) {
         try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-        if let data = try? JSONEncoder().encode(entries) { try? data.write(to: file, options: .atomic) }
+        let trimmed = entries.count > maxEntries ? Array(entries.prefix(maxEntries)) : entries
+        if let data = try? JSONEncoder().encode(trimmed) { try? data.write(to: file, options: .atomic) }
     }
 
     /// 一次删几千个文件，记录就有几 MB，编码和写盘放到后台；排成一队，后存的不会被先存的盖掉
@@ -55,6 +59,8 @@ enum IconStore {
     private static var folder: URL { HistoryStore.folder.appending(path: "icons") }
     private static func file(_ path: String) -> URL { folder.appending(path: (path as NSString).lastPathComponent + ".png") }
 
+    private static let maxIcons = 200
+
     static func remember(_ path: String) {
         guard path.hasSuffix(".app"), FileManager.default.fileExists(atPath: path),
               let rep = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: 128, pixelsHigh: 128, bitsPerSample: 8,
@@ -66,6 +72,21 @@ enum IconStore {
         NSGraphicsContext.restoreGraphicsState()
         try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         try? rep.representation(using: .png, properties: [:])?.write(to: file(path), options: .atomic)
+        pruneIfNeeded()
+    }
+
+    private static func pruneIfNeeded() {
+        let fm = FileManager.default
+        guard let urls = try? fm.contentsOfDirectory(at: folder, includingPropertiesForKeys: [.contentModificationDateKey], options: .skipsHiddenFiles),
+              urls.count > maxIcons else { return }
+        let sorted = urls.sorted {
+            let a = (try? $0.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate) ?? .distantPast
+            let b = (try? $1.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate) ?? .distantPast
+            return a > b
+        }
+        for old in sorted.dropFirst(maxIcons) {
+            try? fm.removeItem(at: old)
+        }
     }
 
     static func load(_ path: String) -> NSImage? {

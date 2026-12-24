@@ -313,6 +313,8 @@ struct DevPart: Hashable, Sendable {
     let label: String
     let size: Double
     let reclaimable: Double
+    /// 支持按子项单独勾选清理时（如 Xcode），记录该子项对应的清理动作
+    var action: DevAction? = nil
 }
 
 struct RuleItem: Identifiable, Hashable, Sendable {
@@ -388,7 +390,7 @@ struct WorktreeSnapshot: Codable, Sendable {
 // MARK: - Agent 技能
 
 enum SkillAgent: String, CaseIterable, Identifiable, Sendable {
-    case codex, claudeCode, deepSeekHarness
+    case codex, claudeCode, deepSeekHarness, kiro, antigravity
 
     var id: Self { self }
     var title: String {
@@ -396,6 +398,16 @@ enum SkillAgent: String, CaseIterable, Identifiable, Sendable {
         case .codex: "Codex"
         case .claudeCode: "Claude Code"
         case .deepSeekHarness: "DeepSeek Harness"
+        case .kiro: "Kiro"
+        case .antigravity: "Antigravity"
+        }
+    }
+
+    /// Kiro 与 Antigravity 目前只支持启停与卸载，不改动未标准化的调用策略配置
+    var supportsInvocationSetting: Bool {
+        switch self {
+        case .codex, .claudeCode, .deepSeekHarness: true
+        case .kiro, .antigravity: false
         }
     }
 
@@ -498,6 +510,19 @@ struct CloudDriveScan: Sendable {
     private let foldersByPath: [String: CloudDriveFolder]
 
     var allocatedBytes: Int { folderBytes[""] ?? 0 }
+    /// 全盘所有已下载且可移除下载的文件（已按本机占用降序）
+    var allEvictableFiles: [CloudDriveFile] { files.filter(\.canEvict) }
+
+    /// 某个文件夹（含所有子文件夹）下可移除下载的文件
+    func evictableFiles(under folderPath: String) -> [CloudDriveFile] {
+        guard !folderPath.isEmpty else { return allEvictableFiles }
+        let prefix = folderPath + "/"
+        return files.filter { $0.canEvict && $0.relativePath.hasPrefix(prefix) }
+    }
+
+    func evictableBytes(under folderPath: String) -> Int {
+        evictableFiles(under: folderPath).reduce(0) { $0 + $1.allocatedBytes }
+    }
 
     init(files: [CloudDriveFile], unreadable: Int, folders: [CloudDriveFolder] = []) {
         self.files = files

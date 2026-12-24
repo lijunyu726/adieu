@@ -4,14 +4,19 @@ struct CloudDriveView: View {
     @Environment(AppModel.self) private var model
     @State private var folderPath = ""
     @State private var selected: Set<CloudDriveFile.ID> = []
-    @State private var confirming = false
+    @State private var confirmingFiles: [CloudDriveFile]?
     @State private var showOnlineOnly = true
     @State private var search = ""
     @State private var sort: Sort = .name
+    @State private var viewMode: ViewMode = .folders
     @State private var editor: CloudDriveEditor.Mode?
 
     private enum Sort: Hashable {
         case name, size
+    }
+
+    private enum ViewMode: Hashable {
+        case folders, largest
     }
 
     var body: some View {
@@ -20,18 +25,19 @@ struct CloudDriveView: View {
         let path = folder?.relativePath ?? ""
         let query = search.trimmingCharacters(in: .whitespacesAndNewlines)
         let searching = !query.isEmpty
-        let matched = searching
+        let showingLargest = viewMode == .largest && !searching
+        let matched = showingLargest ? [] : (searching
             ? (scan?.folders ?? []).filter { $0.relativePath.localizedCaseInsensitiveContains(query) }
-            : scan?.foldersByParent[path] ?? []
+            : scan?.foldersByParent[path] ?? [])
         let folders = sort == .size
             ? matched.sorted { (scan?.folderBytes[$0.relativePath] ?? 0) > (scan?.folderBytes[$1.relativePath] ?? 0) }
             : matched
-        let scope = searching ? scan?.files ?? [] : scan?.filesByFolder[path] ?? []
+        let scope = showingLargest ? (scan?.allEvictableFiles ?? []) : (searching ? scan?.files ?? [] : scan?.filesByFolder[path] ?? [])
         let filtered = scope.filter {
-            (showOnlineOnly || $0.state != .onlineOnly) &&
+            (showingLargest || showOnlineOnly || $0.state != .onlineOnly) &&
                 (!searching || $0.relativePath.localizedCaseInsensitiveContains(query))
         }
-        let files = sort == .size ? filtered : filtered.sorted {
+        let files = (showingLargest || sort == .size) ? filtered : filtered.sorted {
             let order = $0.name.localizedStandardCompare($1.name)
             if order == .orderedSame { return $0.relativePath < $1.relativePath }
             return order == .orderedAscending
@@ -58,33 +64,48 @@ struct CloudDriveView: View {
                     .help("在搬家页里打开这个文件夹，可以拖动、批量改名，或搬到外接硬盘")
                 }
                 HStack(spacing: 12) {
+                    Picker("查看方式", selection: $viewMode) {
+                        Text("按文件夹").tag(ViewMode.folders)
+                        Text("可回收大户").tag(ViewMode.largest)
+                    }
+                    .pickerStyle(.segmented)
+                    .labelsHidden()
+                    .frame(width: 210)
                     TextField("搜索整个 iCloud Drive", text: $search)
                         .textFieldStyle(.roundedBorder)
-                    Picker("排序方式", selection: $sort) {
-                        Text("按名称").tag(Sort.name)
-                        Text("按本机占用").tag(Sort.size)
+                    if !showingLargest {
+                        Picker("排序方式", selection: $sort) {
+                            Text("按名称").tag(Sort.name)
+                            Text("按本机占用").tag(Sort.size)
+                        }
+                        .labelsHidden()
+                        .fixedSize()
                     }
-                    .labelsHidden()
-                    .fixedSize()
                 }
                 HStack {
                     if searching {
                         Text("全盘搜索结果").font(.headline)
+                    } else if showingLargest {
+                        Text("全部可移除下载的文件（共 \(size(scan.allEvictableFiles.reduce(0) { $0 + $1.allocatedBytes }))）").font(.headline)
                     } else {
                         CloudDrivePathBar(path: path, open: openFolder)
                     }
                     Spacer()
-                    Toggle("显示仅在云端的文件", isOn: $showOnlineOnly)
-                        .fixedSize()
+                    if !showingLargest {
+                        Toggle("显示仅在云端的文件", isOn: $showOnlineOnly)
+                            .fixedSize()
+                    }
                 }
                 if scan.unreadable > 0 {
                     Label("有 \(scan.unreadable) 项无法读取，统计可能不完整。", systemImage: "exclamationmark.triangle")
                         .foregroundStyle(.secondary)
                 }
                 if !folders.isEmpty || !files.isEmpty {
-                    fileList(folders: folders, files: files, searching: searching, canEdit: canEdit)
+                    fileList(folders: folders, files: files, searching: searching || showingLargest, canEdit: canEdit)
                 } else if searching {
                     ContentUnavailableView.search(text: query)
+                } else if showingLargest {
+                    ContentUnavailableView("没有可移除下载的本机文件", systemImage: "icloud.and.arrow.down")
                 } else {
                     ContentUnavailableView(
                         showOnlineOnly ? String(localized: "此文件夹为空") : String(localized: "没有本机下载的文件"),
@@ -130,7 +151,7 @@ struct CloudDriveView: View {
                 Button("移动到…") { editor = .move(chosen) }
                     .disabled(!canEdit || chosen.isEmpty || scan?.folders.isEmpty != false)
                 Spacer()
-                Button("移除下载…") { confirming = true }
+                Button("移除下载…") { confirmingFiles = downloads }
                     .buttonStyle(.borderedProminent)
                     .disabled(downloads.isEmpty || !canEdit)
             }
@@ -149,6 +170,7 @@ struct CloudDriveView: View {
         }
         .onChange(of: search) { selected.removeAll() }
         .onChange(of: showOnlineOnly) { selected.removeAll() }
+        .onChange(of: viewMode) { selected.removeAll() }
         .sheet(item: $editor) { mode in
             if let scan {
                 CloudDriveEditor(mode: mode, scan: scan, startPath: path) { change in
@@ -156,15 +178,19 @@ struct CloudDriveView: View {
                 }
             }
         }
-        .alert("移除 iCloud Drive 下载？", isPresented: $confirming, presenting: downloads) { files in
-            Button("移除下载") { Task { await model.removeCloudDownloads(files) } }
-            Button("取消", role: .cancel) {}
+        .alert("移除 iCloud Drive 下载？", isPresented: Binding(get: { confirmingFiles != nil }, set: { if !$0 { confirmingFiles = nil } }), presenting: confirmingFiles) { files in
+            Button("移除下载") {
+                confirmingFiles = nil
+                Task { await model.removeCloudDownloads(files) }
+            }
+            Button("取消", role: .cancel) { confirmingFiles = nil }
         } message: { files in
-            Text("将移除此 Mac 上的 \(files.count) 项下载。文件仍保存在 iCloud Drive 中，需要时可以重新下载。")
+            Text("将移除此 Mac 上的 \(files.count) 项下载（约释放 \(size(files.reduce(0) { $0 + $1.allocatedBytes }))）。文件仍保存在 iCloud Drive 中，需要时可以重新下载。")
         }
     }
 
     private func openFolder(_ path: String) {
+        viewMode = .folders
         folderPath = path
         search = ""
         selected.removeAll()
@@ -175,8 +201,19 @@ struct CloudDriveView: View {
             if !folders.isEmpty {
                 Section("文件夹") {
                     ForEach(folders) { folder in
+                        let evictable = model.cloudDrive?.evictableFiles(under: folder.relativePath) ?? []
+                        let evictBytes = evictable.reduce(0) { $0 + $1.allocatedBytes }
                         CloudDriveFolderRow(folder: folder, showPath: searching, bytes: model.cloudDrive?.folderBytes[folder.relativePath] ?? 0) {
                             openFolder(folder.relativePath)
+                        }
+                        .contextMenu {
+                            Button("在访达中显示") { NSWorkspace.shared.activateFileViewerSelecting([folder.url]) }
+                            if !evictable.isEmpty {
+                                Button("移除此文件夹的本机下载（\(evictable.count) 项 · \(size(evictBytes))）…") {
+                                    confirmingFiles = evictable
+                                }
+                                .disabled(!canEdit)
+                            }
                         }
                     }
                 }
@@ -208,8 +245,13 @@ struct CloudDriveView: View {
                         }
                         .help(file.relativePath)
                         .contextMenu {
+                            Button("在访达中显示") { NSWorkspace.shared.activateFileViewerSelecting([file.url]) }
                             if searching {
                                 Button("前往所在文件夹") { openFolder(file.parentPath) }
+                            }
+                            if file.canEvict {
+                                Button("移除本机下载…") { confirmingFiles = [file] }
+                                    .disabled(!canEdit)
                             }
                             Button("重命名…") { editor = .rename(file) }
                                 .disabled(!file.canOrganize || !canEdit)

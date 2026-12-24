@@ -74,6 +74,40 @@ enum DiaryStore {
         var link: AppSection? = nil
     }
 
+    /// 最近两次扫描快照之间的变化（按应用和细分子目录对比），方便快速定位“上次到这次空间去了哪”
+    static func latestDiff(_ m: AppModel) -> (from: Date, to: Date, delta: Double, movers: [Mover])? {
+        let snaps = load()
+        guard snaps.count >= 2 else { return nil }
+        let prev = snaps[snaps.count - 2]
+        let curr = snaps[snaps.count - 1]
+        let links = Dictionary(m.spaceCategories.compactMap { c in c.link.map { (c.label, $0) } }, uniquingKeysWith: { a, _ in a })
+        var movers: [Mover] = []
+        for (name, size) in curr.apps {
+            let before = prev.apps[name] ?? 0
+            let d = size - before
+            guard abs(d) >= 0.2 else { continue }
+            let why = prev.apps[name] == nil
+                ? String(localized: "上次扫描不在前 30 名，可能是新装或数据大涨。")
+                : (d > 0 ? String(localized: "较上次扫描增加了这么多。") : String(localized: "较上次扫描减少了这么多。"))
+            movers.append(.init(delta: d, name: name, why: why, link: .apps))
+        }
+        if let then = prev.parts, let now = curr.parts {
+            for (cat, folders) in now {
+                for (label, size) in folders {
+                    guard let before = then[cat]?[label], abs(size - before) >= 0.2 else { continue }
+                    let d = size - before
+                    let catName = Copy.text(cat)
+                    let why = d > 0
+                        ? String(localized: "在“\(catName)”里，较上次扫描多了这么多。")
+                        : String(localized: "在“\(catName)”里，较上次扫描少了这么多。")
+                    movers.append(.init(delta: d, name: label, why: why, link: links[cat]))
+                }
+            }
+        }
+        movers.sort { abs($0.delta) > abs($1.delta) }
+        return (prev.day, curr.day, curr.used - prev.used, Array(movers.prefix(8)))
+    }
+
     /// 最近 7 天的变化；记录不到两天时返回 nil
     static func week(_ m: AppModel) -> Week? {
         let cal = Calendar.current

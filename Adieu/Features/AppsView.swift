@@ -252,6 +252,8 @@ struct UninstallSheet: View {
     @State private var runningNames: String?
     /// 卸载前在系统里停用了输入法；取消时要恢复
     @State private var disabledInputMethod = false
+    /// 卸载后只读扫到的配置文件引用（仅行号，不显示内容）
+    @State private var configRefs: [ConfigRefScanner.Hit] = []
 
     private var total: Double { parts.compactMap(\.size).reduce(0, +) }
     /// 还有项目的大小没算出来，这时不报合计，免得写成“共 0 MB”
@@ -411,6 +413,11 @@ struct UninstallSheet: View {
         if let entry, entry.files.contains(where: { $0.originalPath == app.path }) {
             model.apps.removeAll { $0.id == app.id }
             await blocking { for name in logins { _ = LoginItems.remove(name) } }
+            let enabled = UserDefaults.standard.object(forKey: ConfigRefScanner.settingKey) as? Bool ?? true
+            if enabled {
+                let name = app.name, bid = app.bundleID, path = app.path
+                configRefs = await blocking { ConfigRefScanner.scan(appName: name, bundleID: bid, appPath: path) }
+            }
         }
         step = .done
     }
@@ -444,6 +451,28 @@ struct UninstallSheet: View {
                 Text(failures).font(.caption).foregroundStyle(.secondary)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .padding(10).background(.orange.opacity(0.1), in: .rect(cornerRadius: 8))
+            }
+            if !configRefs.isEmpty {
+                VStack(alignment: .leading, spacing: 6) {
+                    Text("以下配置文件里仍提到过 \(app.name)（仅列行号，不显示内容，可按需手动清理）：")
+                        .font(.caption).foregroundStyle(.secondary)
+                    ForEach(configRefs.prefix(6)) { hit in
+                        HStack {
+                            Text("\(hit.displayPath):\(hit.line)")
+                                .font(.caption.monospaced())
+                                .textSelection(.enabled)
+                            Spacer()
+                            Button("在访达中显示") {
+                                NSWorkspace.shared.activateFileViewerSelecting([URL(filePath: hit.path)])
+                            }
+                            .buttonStyle(.link)
+                            .font(.caption)
+                        }
+                    }
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(10)
+                .background(.quaternary.opacity(0.45), in: .rect(cornerRadius: 8))
             }
             Text(failures == nil ? "空间已经腾出来了。以后还想用，重新下载安装就行。" : "上面没删掉的还留在原处。")
                 .font(.callout).foregroundStyle(.secondary)

@@ -185,15 +185,21 @@ struct AgentSkillsView: View {
                         .textSelection(.enabled)
                         .help(entries.map { $0.entry.path }.joined(separator: "\n"))
                     Spacer(minLength: 10)
-                    Picker("调用方式", selection: Binding(get: { mode }, set: { mode in
-                        Task { await catalog.change(.invocation(agent, mode), for: skill) }
-                    })) {
-                        if mode == .unavailable { Text(mode.title).tag(mode).disabled(true) }
-                        Text(SkillInvocation.automatic.title).tag(SkillInvocation.automatic)
-                        Text(SkillInvocation.explicit.title).tag(SkillInvocation.explicit)
+                    if agent.supportsInvocationSetting {
+                        Picker("调用方式", selection: Binding(get: { mode }, set: { mode in
+                            Task { await catalog.change(.invocation(agent, mode), for: skill) }
+                        })) {
+                            if mode == .unavailable { Text(mode.title).tag(mode).disabled(true) }
+                            Text(SkillInvocation.automatic.title).tag(SkillInvocation.automatic)
+                            Text(SkillInvocation.explicit.title).tag(SkillInvocation.explicit)
+                        }
+                        .labelsHidden()
+                        .fixedSize()
+                    } else {
+                        Text("仅支持启停与卸载")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
                     }
-                    .labelsHidden()
-                    .fixedSize()
                 }
             }
         }

@@ -199,6 +199,22 @@ struct AgentSkillTests {
         try settings.apply(.invocation(.deepSeekHarness, .automatic), to: "reverse")
         try check(read(".dsh/skills/reverse/SKILL.md") == before, "来回切换后技能文件应回到原样")
 
+        // Kiro 与 Antigravity：发现、启停与卸载（不修改未标准化的调用方式）
+        try write("---\nname: kiro-only\n---\nKiro skill\n", to: ".kiro/skills/kiro-only/SKILL.md")
+        try write("---\nname: agy-only\n---\nAntigravity skill\n", to: ".gemini/config/skills/agy-only/SKILL.md")
+        try check(skill("kiro-only").activeAgents == [.kiro], "应发现 Kiro 技能")
+        try check(skill("agy-only").activeAgents == [.antigravity], "应发现 Antigravity 技能")
+        try select([.kiro, .antigravity], "kiro-only")
+        try check(skill("kiro-only").activeAgents == [.kiro, .antigravity], "应支持跨 Kiro 与 Antigravity 启用")
+        try select([], "kiro-only")
+        try check(skill("kiro-only").activeAgents.isEmpty, "应支持停用 Kiro 与 Antigravity 技能")
+        try select([.kiro], "kiro-only")
+        try check(skill("kiro-only").activeAgents == [.kiro], "应支持恢复 Kiro 技能")
+        do {
+            try settings.apply(.invocation(.kiro, .explicit), to: "kiro-only")
+            throw TestFailure("Kiro 不应允许写入未标准化的调用方式")
+        } catch AgentSkillSettings.ChangeError.missing {}
+
         print("Agent skill checks passed")
     }
 

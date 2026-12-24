@@ -201,25 +201,37 @@ enum DevScanner {
                                  parts: jvmParts, commands: [], never: nil, actions: [.trash(paths: jvmPaths)]))
         }
 
-        // Xcode：编译中间产物、真机调试符号、模拟器缓存都会自动重新生成；归档里有上架用的符号文件，不清
+        // Xcode：编译中间产物、真机调试符号、模拟器缓存都会自动重新生成；归档里有上架用的符号文件，不清。
+        // 每个可回收子项附带独立 action，允许在界面按子项勾选（例如只清 DerivedData 而保留真机调试符号）
         let dev = "\(home)/Library/Developer"
         if exists("\(dev)/Xcode") || exists("\(dev)/CoreSimulator") {
-            let c = caches([("编译中间产物（DerivedData）", "\(dev)/Xcode/DerivedData"),
-                            ("iOS 真机调试符号", "\(dev)/Xcode/iOS DeviceSupport"),
-                            ("watchOS 真机调试符号", "\(dev)/Xcode/watchOS DeviceSupport"),
-                            ("macOS 真机调试符号", "\(dev)/Xcode/macOS DeviceSupport"),
-                            ("模拟器缓存", "\(dev)/CoreSimulator/Caches"),
-                            ("Swift 包缓存", "\(home)/Library/Caches/org.swift.swiftpm"),
-                            ("CocoaPods 缓存", "\(home)/Library/Caches/CocoaPods")])
-            var actions: [DevAction] = c.paths.isEmpty ? [] : [.trash(paths: c.paths)]
-            if let xcrun = Shell.which("xcrun"), exists("\(dev)/CoreSimulator/Devices") {
-                // 系统版本已经卸掉、再也打不开的模拟器
-                actions.append(.command(executable: xcrun, args: ["simctl", "delete", "unavailable"]))
+            let xcodeSpecs: [(String, String)] = [
+                ("编译中间产物（DerivedData）", "\(dev)/Xcode/DerivedData"),
+                ("iOS 真机调试符号", "\(dev)/Xcode/iOS DeviceSupport"),
+                ("watchOS 真机调试符号", "\(dev)/Xcode/watchOS DeviceSupport"),
+                ("macOS 真机调试符号", "\(dev)/Xcode/macOS DeviceSupport"),
+                ("模拟器缓存", "\(dev)/CoreSimulator/Caches"),
+                ("Swift 包缓存", "\(home)/Library/Caches/org.swift.swiftpm"),
+                ("CocoaPods 缓存", "\(home)/Library/Caches/CocoaPods"),
+            ]
+            var parts: [DevPart] = []
+            var actions: [DevAction] = []
+            for (label, p) in xcodeSpecs where exists(p) {
+                let s = size(p)
+                guard s > 0 else { continue }
+                let act: DevAction = .trash(paths: [p])
+                parts.append(.init(label: label, size: s, reclaimable: s, action: act))
+                actions.append(act)
             }
-            let parts = c.parts + kept([("归档（上架用，不清）", "\(dev)/Xcode/Archives"), ("模拟器（不清）", "\(dev)/CoreSimulator/Devices")])
+            if let xcrun = Shell.which("xcrun"), exists("\(dev)/CoreSimulator/Devices") {
+                let simAction: DevAction = .command(executable: xcrun, args: ["simctl", "delete", "unavailable"])
+                parts.append(.init(label: "不可用的旧模拟器（simctl）", size: 0, reclaimable: 0, action: simAction))
+                actions.append(simAction)
+            }
+            parts += kept([("归档（上架用，不清）", "\(dev)/Xcode/Archives"), ("模拟器（不清）", "\(dev)/CoreSimulator/Devices")])
             if !parts.isEmpty {
                 tools.append(DevTool(id: "xcode", name: "Xcode", location: "~/Library/Developer",
-                                     note: "编译中间产物、调试符号和缓存删了会自动重新生成，第一次编译或连真机会慢一些。打不开的旧模拟器会一起删掉；归档和还能用的模拟器不动。",
+                                     note: "编译中间产物、调试符号和缓存删了会自动重新生成，第一次编译或连真机会慢一些。可按子项勾选；归档和还能用的模拟器不动。",
                                      parts: parts, commands: [], never: "删除 Archives（里面有上架和崩溃分析要用的符号文件）", actions: actions))
             }
         }
@@ -287,16 +299,97 @@ enum DevScanner {
                                  note: "下载的依赖，下次安装时会重新下载。", parts: other.parts, commands: [], never: nil, actions: [.trash(paths: other.paths)]))
         }
 
-        // 只显示不清理：SDK 和 AI 模型是你下载来用的，删了要重新下几 GB
+        // AI 开发工具与 MCP：仅清有明确可重建依据的固定缓存子目录与非活跃旧版 CLI，绝不碰登录态和会话历史
+        var aiParts: [DevPart] = [], aiPaths: [String] = [], aiLoc: [String] = []
+        let mcpCaches = caches([
+            ("Playwright MCP 缓存", "\(home)/Library/Caches/ms-playwright-mcp"),
+            ("Chrome DevTools MCP 缓存", "\(home)/.cache/chrome-devtools-mcp/chrome-profile/Default/Cache"),
+            ("Chrome DevTools MCP 代码缓存", "\(home)/.cache/chrome-devtools-mcp/chrome-profile/Default/Code Cache"),
+            ("Chrome DevTools MCP GPU 缓存", "\(home)/.cache/chrome-devtools-mcp/chrome-profile/Default/GPUCache"),
+            ("Codex 桌面缓存", "\(home)/Library/Caches/Codex/Default/Cache"),
+            ("Codex 桌面代码缓存", "\(home)/Library/Caches/Codex/Default/Code Cache"),
+            ("Codex 桌面 GPU 缓存", "\(home)/Library/Caches/Codex/Default/GPUCache"),
+        ])
+        aiParts += mcpCaches.parts
+        aiPaths += mcpCaches.paths
+        if !mcpCaches.paths.isEmpty { aiLoc.append("~/.cache · ~/Library/Caches") }
+
+        let oldClaudeVersions = inactiveClaudeVersions(home: home)
+        if !oldClaudeVersions.isEmpty {
+            let s = oldClaudeVersions.map(size).reduce(0, +)
+            if s > 0 {
+                aiParts.append(.init(label: String(localized: "Claude Code 旧版本 \(oldClaudeVersions.count) 个"), size: s, reclaimable: s))
+                aiPaths += oldClaudeVersions
+                aiLoc.append("~/.local/share/claude/versions")
+            }
+        }
+        let aiKept = kept([
+            ("Claude Code 会话记录", "\(home)/.claude/projects"),
+            ("Codex 会话记录", "\(home)/.codex/sessions"),
+            ("Antigravity 浏览器配置", "\(home)/.gemini/antigravity-browser-profile"),
+        ])
+        if !aiParts.isEmpty || !aiKept.isEmpty {
+            let aiBlocked = aiPaths.isEmpty ? nil : activeAIProcessWarning(paths: aiPaths)
+            tools.append(DevTool(id: "aitools", name: "AI 开发工具与 MCP",
+                                 location: (aiLoc.isEmpty ? ["~/.claude · ~/.codex"] : aiLoc).joined(separator: " · "),
+                                 note: "只清 MCP 浏览器的纯缓存子目录和已确认不再指向的 Claude Code 旧版本；登录态、Cookies、会话历史全部保留。",
+                                 parts: aiParts + aiKept, commands: [],
+                                 never: "删除浏览器登录态（Cookies/IndexedDB）、AI 会话记录或模型文件",
+                                 actions: aiPaths.isEmpty ? [] : [.trash(paths: aiPaths)],
+                                 blocked: aiBlocked))
+        }
+
+        // 只显示不清理：SDK、容器虚拟磁盘和 AI 模型是你下载来用的，删了要重新下几 GB
         let big = kept([("Android SDK", "\(home)/Library/Android/sdk"), ("Android 模拟器", "\(home)/.android/avd"),
+                        ("OrbStack 虚拟磁盘", "\(home)/Library/Group Containers/HUAQ24HBR6.dev.orbstack"),
+                        ("Colima 虚拟机", "\(home)/.colima"),
                         ("Hugging Face 模型", "\(home)/.cache/huggingface"), ("Ollama 模型", "\(home)/.ollama/models"),
-                        ("LM Studio 模型", "\(home)/.lmstudio/models")])
+                        ("LM Studio 模型", "\(home)/.lmstudio/models"), ("ComfyUI 模型", "\(home)/Documents/ComfyUI/models")])
         if !big.isEmpty {
             tools.append(DevTool(id: "sdk", name: "SDK 与 AI 模型", location: "~/Library/Android · ~/.cache/huggingface · ~/.ollama",
                                  note: "这些是你下载来用的 SDK 和模型，Adieu 不清理。不用了的话在对应工具里删（如 Android Studio 的 SDK Manager、ollama rm）。",
                                  parts: big, commands: [], never: "自动删除 SDK 或模型"))
         }
         return tools.sorted { $0.reclaimable > $1.reclaimable }
+    }
+
+    /// 检查待清理的 AI 工具 / MCP 缓存路径是否正被运行中进程占用，避免损坏运行中缓存索引或会话
+    private static func activeAIProcessWarning(paths: [String]) -> String? {
+        var active: [String] = []
+        if paths.contains(where: { $0.contains("ms-playwright-mcp") }), processRunning("ms-playwright-mcp") {
+            active.append("Playwright MCP")
+        }
+        if paths.contains(where: { $0.contains("chrome-devtools-mcp") }), processRunning("chrome-devtools-mcp") {
+            active.append("Chrome DevTools MCP")
+        }
+        if paths.contains(where: { $0.contains("/Caches/Codex/") }), processRunning("Codex.app") {
+            active.append("Codex")
+        }
+        let claudePaths = paths.filter { $0.contains(".local/share/claude/versions/") }
+        if claudePaths.contains(where: { processRunning($0) }) {
+            active.append("旧版 Claude Code")
+        }
+        guard !active.isEmpty else { return nil }
+        return String(localized: "\(active.joined(separator: "、")) 正在运行，关闭后再清")
+    }
+
+    private static func processRunning(_ pattern: String) -> Bool {
+        guard let out = Shell.run("/usr/bin/pgrep", ["-f", pattern], timeout: 5) else { return false }
+        return out.status == 0
+    }
+
+    /// 找出 ~/.local/share/claude/versions 中不再被 ~/.local/bin/claude 软链指向的旧版本；
+    /// 没有明确活跃软链判据时一律返回空，绝不按版本号盲猜删除
+    static func inactiveClaudeVersions(home: String) -> [String] {
+        let fm = FileManager.default
+        let versionsDir = "\(home)/.local/share/claude/versions"
+        let binLink = "\(home)/.local/bin/claude"
+        guard let dest = try? fm.destinationOfSymbolicLink(atPath: binLink) else { return [] }
+        let resolved = URL(filePath: binLink).resolvingSymlinksInPath().standardizedFileURL.path
+        guard resolved.hasPrefix(versionsDir + "/"), !dest.isEmpty else { return [] }
+        let activeName = URL(filePath: resolved).lastPathComponent
+        let entries = (try? fm.contentsOfDirectory(atPath: versionsDir)) ?? []
+        return entries.filter { !$0.hasPrefix(".") && $0 != activeName }.map { "\(versionsDir)/\($0)" }
     }
 
     /// “58.27GB”“14.18GB (24%)”“512MB”“0B” → GB

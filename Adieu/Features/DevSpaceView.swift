@@ -7,6 +7,9 @@ struct DevSpaceView: View {
     private enum Tab: String { case caches, worktrees, skills }
     @State private var tab: Tab? = UserDefaults.standard.bool(forKey: "AdieuAgentSkills") ? .skills : nil
     @State private var selection: DevTool.ID?
+    @State private var showTinyTools = false
+    /// 按工具记录被用户取消勾选的子项 label（默认全选）
+    @State private var uncheckedParts: [String: Set<String>] = [:]
     /// 示例模式下演示“已完成”
     @State private var ran: Set<String> = []
     @State private var confirming: DevTool?
@@ -71,7 +74,16 @@ struct DevSpaceView: View {
     }
 
     private var cacheContent: some View {
-        let tools = model.devTools
+        // 先排有可回收空间的（按可回收降序），再排总占用较大的（按总占用降序）；不到 10 MB 且无可回收的折叠到底部
+        let sorted = model.devTools.sorted { a, b in
+            let ar = a.reclaimable > 0.01, br = b.reclaimable > 0.01
+            if ar != br { return ar }
+            if ar && a.reclaimable != b.reclaimable { return a.reclaimable > b.reclaimable }
+            return a.total > b.total
+        }
+        let primary = sorted.filter { $0.reclaimable > 0.01 || $0.total >= 0.01 || $0.blocked != nil }
+        let tiny = sorted.filter { $0.reclaimable <= 0.01 && $0.total < 0.01 && $0.blocked == nil }
+        let tools = sorted
         return VStack(alignment: .leading, spacing: 18) {
             PageHeader(.devTools, subtitle: "Docker、Xcode、npm 这类工具留下的缓存。用它们自己的清理命令回收，以后需要时会重新下载。") {
                 Button(model.devLoading ? "统计中…" : "重新统计") { Task { await model.loadDev() } }
@@ -91,7 +103,23 @@ struct DevSpaceView: View {
             } else {
                 HStack(alignment: .top, spacing: 18) {
                     ScrollView {
-                        VStack(spacing: 6) { ForEach(tools) { toolRow($0) } }.padding(6)
+                        VStack(spacing: 6) {
+                            ForEach(primary) { toolRow($0, defaultID: tools.first?.id) }
+                            if !tiny.isEmpty {
+                                DisclosureGroup(isExpanded: $showTinyTools) {
+                                    VStack(spacing: 4) {
+                                        ForEach(tiny) { toolRow($0, defaultID: tools.first?.id) }
+                                    }
+                                    .padding(.top, 4)
+                                } label: {
+                                    Text("其他 \(tiny.count) 个占用极小的工具")
+                                        .font(.caption)
+                                        .foregroundStyle(.secondary)
+                                }
+                                .padding(.horizontal, 10)
+                                .padding(.top, 8)
+                            }
+                        }.padding(6)
                     }
                     .frame(width: 290)
                     .card()
@@ -103,15 +131,18 @@ struct DevSpaceView: View {
         }
         .padding(28)
         .alert("清理 \(confirming?.name ?? "")？", isPresented: Binding(get: { confirming != nil }, set: { if !$0 { confirming = nil } }), presenting: confirming) { t in
-            Button("清理") { Task { await model.runDev(t) } }
+            Button("清理") {
+                let acts = selectedActions(t)
+                Task { await model.runDev(t, actions: acts) }
+            }
             Button("取消", role: .cancel) {}
         } message: { t in
             Text("会依次执行：\n" + steps(t).joined(separator: "\n") + "\n\n直接删除，不经过废纸篓。清掉的是缓存，以后用到时工具会重新下载。")
         }
     }
 
-    private func toolRow(_ t: DevTool) -> some View {
-        let active = t.id == (selection ?? model.devTools.first?.id)
+    private func toolRow(_ t: DevTool, defaultID: DevTool.ID?) -> some View {
+        let active = t.id == (selection ?? defaultID)
         return Button { selection = t.id } label: {
             VStack(alignment: .leading, spacing: 6) {
                 HStack {
@@ -132,19 +163,56 @@ struct DevSpaceView: View {
         .buttonStyle(.plain)
     }
 
-    /// 要展示的步骤：真实工具用 actions，示例数据用 commands
-    private func steps(_ t: DevTool) -> [String] { t.actions.isEmpty ? t.commands : t.actions.map(\.display) }
+    /// 该工具是否支持按子项勾选
+    private func hasSelectableParts(_ t: DevTool) -> Bool { t.parts.contains { $0.action != nil } }
+
+    private func isPartSelected(_ part: DevPart, in tool: DevTool) -> Bool {
+        !(uncheckedParts[tool.id]?.contains(part.label) ?? false)
+    }
+
+    private func selectedActions(_ t: DevTool) -> [DevAction] {
+        guard hasSelectableParts(t) else { return t.actions }
+        return t.parts.compactMap { part in
+            guard let act = part.action, isPartSelected(part, in: t) else { return nil }
+            return act
+        }
+    }
+
+    private func selectedReclaimable(_ t: DevTool) -> Double {
+        guard hasSelectableParts(t) else { return t.reclaimable }
+        return t.parts.filter { $0.action != nil && isPartSelected($0, in: t) }.map(\.reclaimable).reduce(0, +)
+    }
+
+    /// 要展示的步骤：真实工具用已选 actions，示例数据用 commands
+    private func steps(_ t: DevTool) -> [String] {
+        let acts = selectedActions(t)
+        return t.actions.isEmpty ? t.commands : acts.map(\.display)
+    }
+
+    private func revealFirstLocation(_ t: DevTool) {
+        let fm = FileManager.default
+        let candidates = t.location.components(separatedBy: " · ").map { ($0.trimmingCharacters(in: .whitespaces) as NSString).expandingTildeInPath }
+        if let hit = candidates.first(where: { fm.fileExists(atPath: $0) }) {
+            NSWorkspace.shared.activateFileViewerSelecting([URL(filePath: hit)])
+        }
+    }
 
     private func detail(_ t: DevTool) -> some View {
         let done = ran.contains(t.id)
         let running = model.devRunning.contains(t.id)
         let steps = steps(t)
+        let selectable = hasSelectableParts(t)
+        let reclaimable = selectedReclaimable(t)
         return ScrollView {
             VStack(alignment: .leading, spacing: 18) {
                 VStack(alignment: .leading, spacing: 4) {
                     HStack(alignment: .firstTextBaseline) {
                         Text(t.name).font(.title2.bold())
-                        Text(t.location).font(.callout).foregroundStyle(.secondary)
+                        Text(t.location).font(.callout).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle)
+                        Spacer()
+                        Button("在访达中打开") { revealFirstLocation(t) }
+                            .buttonStyle(.link)
+                            .font(.callout)
                     }
                     Text(Copy.text(t.note)).foregroundStyle(.secondary)
                 }
@@ -152,10 +220,24 @@ struct DevSpaceView: View {
                     GridRow { Text("里面有什么"); Text("占用"); Text("可以回收") }.font(.caption).foregroundStyle(.secondary)
                     ForEach(t.parts, id: \.label) { p in
                         GridRow {
-                            Text(Copy.text(p.label))
-                            Text(p.size.gbText).monospacedDigit().foregroundStyle(.secondary)
-                            Text(p.reclaimable > 0 ? p.reclaimable.gbText : "留着").monospacedDigit()
-                                .foregroundStyle(p.reclaimable > 0 ? .green : .secondary)
+                            if selectable, p.action != nil {
+                                Toggle(isOn: Binding(
+                                    get: { isPartSelected(p, in: t) },
+                                    set: { on in
+                                        var set = uncheckedParts[t.id] ?? []
+                                        if on { set.remove(p.label) } else { set.insert(p.label) }
+                                        uncheckedParts[t.id] = set
+                                    }
+                                )) {
+                                    Text(Copy.text(p.label))
+                                }
+                                .toggleStyle(.checkbox)
+                            } else {
+                                Text(Copy.text(p.label))
+                            }
+                            Text(p.size > 0 ? p.size.gbText : "—").monospacedDigit().foregroundStyle(.secondary)
+                            Text(p.reclaimable > 0 ? p.reclaimable.gbText : (p.action != nil ? "可清理" : "留着")).monospacedDigit()
+                                .foregroundStyle((p.reclaimable > 0 || p.action != nil) ? .green : .secondary)
                         }
                     }
                 }
@@ -187,9 +269,9 @@ struct DevSpaceView: View {
                         .buttonStyle(.borderedProminent)
                         .disabled(steps.isEmpty)
                     } else {
-                        Button(running ? String(localized: "正在清理…") : (t.blocked.map(Copy.text) ?? String(localized: "清理（约回收 \(t.reclaimable.gbText)）"))) { confirming = t }
+                        Button(running ? String(localized: "正在清理…") : (t.blocked.map(Copy.text) ?? (reclaimable > 0 ? String(localized: "清理（约回收 \(reclaimable.gbText)）") : String(localized: "执行已选清理")))) { confirming = t }
                             .buttonStyle(.borderedProminent)
-                            .disabled(steps.isEmpty || t.blocked != nil || running || t.reclaimable <= 0)
+                            .disabled(steps.isEmpty || t.blocked != nil || running || (!selectable && t.reclaimable <= 0))
                     }
                     if running { ProgressView().controlSize(.small) }
                 }

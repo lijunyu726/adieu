@@ -73,10 +73,18 @@ enum CloudDriveScanner {
     }
 
     private static func file(at url: URL, under root: URL, values: URLResourceValues) -> CloudDriveFile? {
-        guard values.isRegularFile == true, values.isSymbolicLink == false,
+        let isFileOrPackage = values.isRegularFile == true || values.isPackage == true
+        guard isFileOrPackage, values.isSymbolicLink == false,
               let path = relativePath(of: url, under: root) else { return nil }
         let state = state(values)
-        let bytes = state == .onlineOnly ? 0 : max(0, values.totalFileAllocatedSize ?? 0)
+        let bytes: Int
+        if state == .onlineOnly {
+            bytes = 0
+        } else if values.isPackage == true {
+            bytes = max(0, Int(((AppScanner.allocatedSize(url) ?? 0) * 1e9).rounded()))
+        } else {
+            bytes = max(0, values.totalFileAllocatedSize ?? 0)
+        }
         return .init(url: url, relativePath: path, state: state, allocatedBytes: bytes,
                      identity: values.isUbiquitousItem == true ? TrashService.fileIdentity(at: url) : nil)
     }

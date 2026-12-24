@@ -33,7 +33,7 @@ enum RuleEngine {
             let when = last.map { String(localized: " · 上次 \($0.formatted(.dateTime.month().day()))") } ?? ""
             return (n == 0 ? String(localized: "目前没有没在用的") : String(localized: "目前有 \(n) 份没在用")) + when
         case "wx":
-            let wx = m.apps.first { $0.id == "com.tencent.xinWeChat" }?.dataSize
+            let wx = m.apps.first { $0.bundleID == "com.tencent.xinWeChat" }?.dataSize
             return wx.map { let size = $0.gbText; return String(localized: "现在是 \(size)") } ?? String(localized: "没有找到微信")
         default: return ""
         }
@@ -82,7 +82,7 @@ enum RuleEngine {
                 remindOnce("pkg", title: String(localized: "\(fs.count) 个安装包可以删了"), body: String(localized: "对应的应用都已经装好超过 7 天，共 \(fs.map(\.size).reduce(0, +).gbText)。"))
             }
         }
-        if on.contains("wx"), let wx = m.apps.first(where: { $0.id == "com.tencent.xinWeChat" }), wx.dataSize > 20 {
+        if on.contains("wx"), let wx = m.apps.first(where: { $0.bundleID == "com.tencent.xinWeChat" }), wx.dataSize > 20 {
             remindOnce("wx", every: 7 * 86400, title: String(localized: "微信的数据有 \(wx.dataSize.gbText) 了"),
                        body: String(localized: "在微信的“设置 › 通用 › 存储空间”里可以按聊天清理。"))
         }
@@ -98,12 +98,15 @@ enum RuleEngine {
         m.oldShotCount = await blocking { oldScreenshots().count }
     }
 
-    /// 周日 21:00 以后，距上次超过 6 天就跑一次 Homebrew、npm、uv 的清理命令
+    /// 正常在周日 21:00 后跑一次 Homebrew、npm、uv 清理；若该时段休眠或未开 Adieu 导致错过（距上次已满 7 天），下次唤醒检查时补跑
     private static func weeklyCache(_ m: AppModel) async {
         let cal = Calendar.current
         let now = Date.now
-        guard cal.component(.weekday, from: now) == 1, cal.component(.hour, from: now) >= 21 else { return }
-        if let last = defaults.object(forKey: "rule.cache.lastRun") as? Date, now.timeIntervalSince(last) < 6 * 86400 { return }
+        let last = defaults.object(forKey: "rule.cache.lastRun") as? Date
+        let inWindow = cal.component(.weekday, from: now) == 1 && cal.component(.hour, from: now) >= 21
+        let overdue = last.map { now.timeIntervalSince($0) >= 7 * 86400 } ?? false
+        guard inWindow || overdue else { return }
+        if let last, now.timeIntervalSince(last) < 6 * 86400 { return }
         defaults.set(now, forKey: "rule.cache.lastRun")
         let before = m.disk.free
         for tool in m.devTools where ["brew", "node", "python"].contains(tool.id) && tool.blocked == nil {

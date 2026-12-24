@@ -35,12 +35,49 @@ enum TrashService {
     static let defaultProtected = ["~/.ssh", "~/.gnupg", "~/Library/Keychains", "~/Library/Mobile Documents",
                                    "~/Pictures/Photos Library.photoslibrary"]
 
+    /// 路径归一化（用于 APFS 默认大小写不敏感与 Unicode NFC/NFD 比较）
+    private static func normalizeForCompare(_ path: String) -> String {
+        let trimmed = path.count > 1 && path.hasSuffix("/") ? String(path.dropLast()) : path
+        return trimmed.precomposedStringWithCanonicalMapping.lowercased()
+    }
+
     /// 在保护名单里（本身、里面、或包含名单里的东西）。只比路径，不碰磁盘
     static func isProtected(_ path: String, protected: [String]) -> Bool {
-        protected.contains { raw in
-            let p = (raw as NSString).expandingTildeInPath
-            return path == p || path.hasPrefix(p + "/") || p.hasPrefix(path + "/")
+        let target = normalizeForCompare(path)
+        return protected.contains { raw in
+            let p = normalizeForCompare((raw as NSString).expandingTildeInPath)
+            return target == p || target.hasPrefix(p + "/") || p.hasPrefix(target + "/")
         }
+    }
+
+    /// 检查文件或目录是否带 SIP / 不可变标记（扫描期用于剔除删不掉的项，避免虚标可回收空间）
+    static func isSystemProtected(_ url: URL) -> Bool {
+        var info = stat()
+        guard lstat(url.path, &info) == 0 else { return false }
+        let immutableFlags = UInt32(UF_IMMUTABLE | SF_IMMUTABLE) | 0x0008_0000 // SF_RESTRICTED
+        if (info.st_flags & immutableFlags) != 0 { return true }
+        return getxattr(url.path, "com.apple.rootless", nil, 0, 0, XATTR_NOFOLLOW) >= 0
+    }
+
+    /// 检查祖先路径中是否包含非系统级的符号链接（防止软链目录穿越到保护区或系统目录）
+    private static func hasSymlinkAncestor(_ url: URL, allowedRoots: [String]) -> Bool {
+        let std = url.standardizedFileURL.path
+        let parent = URL(filePath: std).deletingLastPathComponent().path
+        // 找出匹配的最长允许根，只检查该根以下的每一级祖先
+        let root = allowedRoots
+            .filter { parent == $0 || parent.hasPrefix($0 + "/") }
+            .max(by: { $0.count < $1.count })
+        guard let root, parent != root else { return false }
+        let suffix = String(parent.dropFirst(root.count + 1))
+        var cur = root
+        for comp in suffix.split(separator: "/") {
+            cur += "/" + comp
+            var st = stat()
+            if lstat(cur, &st) == 0, (st.st_mode & S_IFMT) == S_IFLNK {
+                return true
+            }
+        }
+        return false
     }
 
     /// 检查一个路径能不能动。只允许：主目录里两层以下、/Applications 里、外置卷里两层以下，
@@ -49,6 +86,19 @@ enum TrashService {
     /// 以及应用留下的签名副本（Chrome 的 code_sign_clone.XXXXXX，只认那一层）
     static func check(_ url: URL, protected: [String], symbolicLinkOnly: Bool = false) throws {
         let fm = FileManager.default
+        let stdURL = url.standardizedFileURL
+        let rawHome = fm.homeDirectoryForCurrentUser.standardizedFileURL.path
+        let home = fm.homeDirectoryForCurrentUser.standardizedFileURL.resolvingSymlinksInPath().path
+        // 检查用户可控根下的祖先目录是否经过符号链接
+        var ancestorRoots = [rawHome, home, "/Applications", "/Library/LaunchAgents", "/Library/LaunchDaemons", "/Library/Input Methods"]
+        let stdParts = stdURL.path.split(separator: "/").map(String.init)
+        if stdParts.first == "Volumes", stdParts.count >= 2 {
+            ancestorRoots.append("/Volumes/\(stdParts[1])")
+        }
+        if hasSymlinkAncestor(stdURL, allowedRoots: ancestorRoots) {
+            throw Refusal.notAllowed(String(localized: "路径经过符号链接，为防止误删已跳过。"))
+        }
+
         let path: String
         if symbolicLinkOnly {
             guard (try? fm.destinationOfSymbolicLink(atPath: url.path)) != nil else {
@@ -57,10 +107,9 @@ enum TrashService {
             path = url.deletingLastPathComponent().standardizedFileURL.resolvingSymlinksInPath()
                 .appending(path: url.lastPathComponent).path
         } else {
-            path = url.standardizedFileURL.resolvingSymlinksInPath().path
+            path = stdURL.resolvingSymlinksInPath().path
             guard fm.fileExists(atPath: path) else { throw Refusal.missing }
         }
-        let home = fm.homeDirectoryForCurrentUser.standardizedFileURL.resolvingSymlinksInPath().path
 
         for raw in protected {
             let p = URL(filePath: (raw as NSString).expandingTildeInPath).standardizedFileURL.resolvingSymlinksInPath().path
@@ -166,10 +215,15 @@ enum TrashService {
             let name = url.lastPathComponent
             do {
                 try check(url, protected: protected, symbolicLinkOnly: symbolicLinkOnly)
+                let beforeIdentity = fileIdentity(at: url)
                 let size = symbolicLinkOnly ? nil : (sizes[url.path] ?? AppScanner.allocatedSize(url))
                 let folder = !symbolicLinkOnly && isFolder(url)
                 // 要管理员密码的应用也先走到这里，图标在这一步就存好
                 if !symbolicLinkOnly { IconStore.remember(url.path) }
+                // 删除前二次核对物理身份，防止确认期间文件被替换为其他目标
+                if let beforeIdentity, fileIdentity(at: url) != beforeIdentity {
+                    throw Refusal.notAllowed(String(localized: "文件在删除前发生了变化，已跳过。"))
+                }
                 if let worktree {
                     guard urls.count == 1, url.path == worktree.path else {
                         throw Refusal.notAllowed(String(localized: "工作区路径发生变化，已保留。"))

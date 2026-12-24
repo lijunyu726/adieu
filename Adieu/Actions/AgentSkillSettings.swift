@@ -210,6 +210,8 @@ struct AgentSkillSettings: Sendable {
             }
         case .codex:
             if source.declaredName == nil { throw ChangeError.invalidName(name) }
+        case .kiro, .antigravity:
+            if name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { throw ChangeError.invalidName(name) }
         }
     }
 
@@ -278,6 +280,7 @@ struct AgentSkillSettings: Sendable {
     }
 
     private func setInvocation(_ mode: SkillInvocation, for agent: SkillAgent, skill: AgentSkill) throws {
+        guard agent.supportsInvocationSetting else { throw ChangeError.missing }
         let entries = skill.activeInstallations(for: agent)
         guard !entries.isEmpty, mode != .unavailable else { throw ChangeError.missing }
         if agent == .claudeCode {

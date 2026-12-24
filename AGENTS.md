@@ -2,6 +2,12 @@
 
 给智能体的项目约束。用途与构建方式见 README.md。
 
+> **核心红线速查（不可违背，详则见下文与历史决策）**
+> - **删除策略**：一律走 `TrashService.delete` 直接永久删除、不进废纸篓，不做“废纸篓回滚开关”；`check` 含白名单、大小写/NFC-NFD 双向保护名单、祖先非软链校验、`fileIdentity` 二次核验；MCP 删除必须经 `AgentConfirmView` 由用户亲手点击“删除”。
+> - **克制边界**：只清可自动重建的缓存与明确有证据的项；SDK、AI 模型、工具链、Xcode Archives、Docker 数据卷只展示不清理；未验证版本的工具不提供一键清理。
+> - **明确不做/禁止加回**：内置 AI 聊天、`⌘K`、快捷指令、重复文件、深色模式、首页方块图/环形图、常驻后台守护进程（Sentinel）、通用二进制瘦身、PKG BOM 系统级卸载。
+> - **测试与构建**：`DerivedData` 必须放在 `scratch/`；新增/删除 Swift 文件后必须 `xcodegen generate`；修改核心逻辑需跑通 `scripts/test-*.sh`（含 `test-trash-service.sh`、`test-app-scanner.sh`、`test-agent-skills.sh`、`test-file-mover.sh`、`test-worktrees.sh`）。
+
 ## 沟通
 
 - 和用户沟通一律用简体中文，包括进度短句、总结和提问；代码标识符、命令、路径保持原样
