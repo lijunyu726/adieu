@@ -148,7 +148,7 @@ struct RootView: View {
     private func sheetContent(_ sheet: AppSheet) -> some View {
         switch sheet {
         case .goal: GoalView().frame(width: 960, height: 640)
-        case .history: HistoryView().frame(width: 900, height: 620)
+        case .history: HistoryView().frame(width: 980, height: 640)
         case .diary: DiaryView().frame(width: 1000, height: 660)
         case .menuBar: MenuBarView()
         case .onboarding: OnboardingView()
