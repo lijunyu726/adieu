@@ -7,234 +7,268 @@
 **好好告别。**
 
 给 Mac 里不再需要的东西，一次体面的告别。<br>
-卸载应用连同它留下的一切，每一项都告诉你为什么可以删。
+卸载应用连同它留下的缓存、容器与后台服务，每一项都标明来由。
 
 <br>
 
 <a href="https://github.com/lijunyu726/adieu/releases"><img src="docs/images/download.svg" width="240" alt="前往 Releases 下载"></a>
 
-<sub>免费开源 · macOS 26 · Apple 芯片 · <a href="https://adieu.lijunyu.com.cn">官网</a> · <a href="https://adieu.lijunyu.com.cn/manual/">使用手册</a></sub>
+<sub>免费开源（MIT） · macOS 26 · Apple 芯片 · 8 种界面语言 · <a href="https://adieu.lijunyu.com.cn">官网</a> · <a href="https://adieu.lijunyu.com.cn/manual/">使用手册</a> · <a href="#english-overview">English</a></sub>
 
 <br><br>
 
-<img src="docs/images/home.webp" width="880" alt="Adieu 概览页：磁盘占用和今日建议">
+[动态演示](#动态演示) · [核心场景](#核心场景) · [更多能力](#更多能力) · [MCP 与 Agent](#让-agent-调用-adieumcp) · [安装与安全](#安装与升级) · [从源码构建](#从源码构建)
 
 <br>
 
-https://github.com/user-attachments/assets/0852fe93-0a46-440b-9b32-ae43faf6a4bd
+<img src="docs/media/adieu-hero.webp" width="100%" alt="Adieu 概览主界面：磁盘占用分布、应用数据细分、今日建议与存储日记">
 
 </div>
 
 <br>
 
+把应用拖进废纸篓，只删掉了程序本身。缓存、容器数据、后台启动项还留在资源库里；装完没删的安装包、旧录屏、编译缓存和 Git worktree，也在一点点占满磁盘。Adieu 用原生 SwiftUI 编写，把这些占空间的东西按来历拆开，让你看清每一项再动手。
+
+| 免费、开源 | 仅检查更新时联网 | 先说清楚，再删 | 删就删干净 |
+|:--|:--|:--|:--|
+| 无订阅、无内购、无广告 | 扫描与清理均在本机完成，不收集数据 | 每项标明匹配依据，拿不准的不显示 | 直接永久删除，不进废纸篓 |
+
 ## English overview
 
-Adieu is a free, MIT-licensed macOS uninstaller and cleanup app built with SwiftUI. It finds app caches, container data, and background services by Bundle ID, and explains why each item can be removed before you delete it. It also helps you review app leftovers, old installers, screenshots, screen recordings, large files, developer caches, and Git worktrees.
+Adieu is a free, MIT-licensed macOS uninstaller and disk cleanup app built with SwiftUI. It runs on **macOS 26 with Apple silicon** (official release DMGs are arm64-only) and includes 8 built-in interface languages (Simplified/Traditional Chinese, English, Japanese, Korean, Spanish, French, and German; switchable in Settings with a relaunch).
 
-Adieu only contacts GitHub when checking for updates. Scanning and cleanup stay on your Mac. It has no subscriptions, ads, or in-app purchases. Requires **macOS 26 and Apple silicon**. If a newer version is available, Adieu asks first, then downloads it and replaces itself.
+- **Apps & leftovers**: Lists app bundles alongside their containers (including UUID sandbox metadata resolution), group containers, caches, logs, user LaunchAgents, and strictly scoped English-name folders, while marking why each item belongs to the app. Uninstalling also removes matching login items and optionally runs a read-only check for leftover references in 7 shell/agent config files. App-folder changes auto-refresh the list via FSEvents. Leftover scanning only lists items whose app is confirmed gone.
+- **Files, iCloud Drive & Mover**: Reviews installers/archives, photos & videos, large files (≥50 MB), and stale files (≥180 days), while skipping `.photoslibrary` and app-managed media libraries. Includes folder/reclaimable views for iCloud Drive (regular files and packages) and a dual-pane Mover for local folders, iCloud Drive, and external drives with cross-volume verification and undo.
+- **Developer space & MCP**: Cleans rebuildable caches across Docker, Homebrew, Xcode (per-item selection), Node.js, Python, Conda, Go, Rust, Flutter/Dart, Maven/Gradle, Deno, Composer, IDEs, Web testing browsers, and AI/MCP tools, without touching SDKs, local models, Xcode Archives, or Docker volumes. Also manages Git worktrees (Apple Git ≥ 2.50), user-level Agent skills (Codex, Claude Code, DeepSeek Harness, Kiro, Antigravity), and an optional local Unix-socket MCP server (31 tools, audit log, and official `adieu` Skill installer).
+
+Adieu only contacts GitHub Releases when checking for updates (on launch and every 24 hours, or manually in Settings → About); when a newer release is available, it asks before downloading, verifying, and replacing itself.
 
 [Download from GitHub Releases](https://github.com/lijunyu726/adieu/releases) · [Website](https://adieu.lijunyu.com.cn) · [User manual (Chinese)](https://adieu.lijunyu.com.cn/manual/)
 
-**Deletion is permanent: items do not go to the Trash.** Most deletions ask for confirmation by default, but the menu bar delete action and removal of invalid background services act immediately. The app is not notarized; macOS may require you to allow it in System Settings → Privacy & Security on first launch, and again after it replaces itself.
+**Deletion is permanent: items do not go to the Trash.** High-risk actions always show a confirmation dialog and most other deletions confirm by default, except menu bar quick actions and removing broken background items which run immediately, and optional auto-cleanup rules if you explicitly enable them. Adieu is not Apple-notarized, so macOS may require allowing it in System Settings → Privacy & Security on first launch. Official builds since 0.1.14 are re-signed with the same self-signed certificate so permissions normally persist across updates (upgrading from 0.1.13 or earlier, or building locally with ad-hoc signing, may require re-granting permissions).
 
-## 为什么是 Adieu
+---
 
-把应用拖进废纸篓，只删掉了它的一半：缓存、容器数据、后台服务还留在资源库里。装完没删的安装包、几个月前的录屏、编译缓存，也在悄悄占满磁盘。
+## 动态演示
 
-| 免费、开源 | 只在你的 Mac 上 | 先说清楚，再删 | 删就删干净 |
-|:--|:--|:--|:--|
-| 无订阅、无内购、无广告 | 只在检查更新时联网，不收集数据 | 写明来由，拿不准的不显示 | 直接删除，立刻腾出空间 |
+<div align="center">
+  <a href="docs/media/adieu-demo.mp4">
+    <img src="docs/media/adieu-demo.webp" width="920" alt="Adieu 演示动画：概览空间分布、系统数据拆解、应用关联文件与证据标注、勾选范围与个人数据提示、应用残留及开发工具缓存" />
+  </a>
+  <br />
+  <sub>概览与空间分布 → 展开系统细分 → 已安装应用与关联文件来由 → 勾选范围与个人数据提示 → 应用残留 → 开发缓存与安全边界 → 回到概览</sub>
+  <br />
+  <sub><a href="docs/media/adieu-demo.mp4">查看 1280×820 H.264 静音视频（adieu-demo.mp4）</a> · 静态备选：<a href="docs/media/adieu-hero.webp">概览首图</a> · 另有 <a href="https://github.com/user-attachments/assets/0852fe93-0a46-440b-9b32-ae43faf6a4bd">早期宣传短片</a></sub>
+  <br />
+  <sub>说明：以上演示基于当前版本独立示例模式（<code>-AdieuSample YES</code>）单窗口静帧按步骤合成，不含任何真实本机数据，非连续屏幕录像。</sub>
+</div>
 
-## 功能
+---
 
-<table>
-<tr>
-<td width="50%" valign="top">
+## 核心场景
 
-**卸载应用，连根带走**<br>
-<sub>容器数据、缓存、后台服务一起列出，只认 Bundle ID，不靠名字猜。</sub>
+### 卸载应用，每项都标明来由
 
-<img src="docs/images/apps.webp" alt="卸载 Docker 时列出的相关文件">
+在「应用 → 已安装」里选一个应用，主程序、沙盒容器（含读取元数据识别的 UUID 容器）、共享容器、缓存和用户级后台启动项会一起列出来。匹配依据来自主包与内置扩展/辅助程序的 Bundle ID、签名声明的共享组，以及严格限定条件下的应用包英文同名目录；其他应用共用的数据默认不勾选，沙盒数据、应用支持文件和共享容器会按个人数据醒目标出。
 
-</td>
-<td width="50%" valign="top">
+只想清掉体积庞大的缓存或历史数据时，可以直接点「只清理数据」。彻底卸载后，Adieu 会顺带移除指向该应用的登录项，并默认对 7 个常见 Shell / Agent 配置文件做只读残留引用检查（只列文件与行号，不展示内容，可在「设置 → 安全」关闭）。应用文件夹里装进、删掉或改名应用后，列表会自动刷新并同步重扫残留。
 
-**残留文件**<br>
-<sub>应用早就删了，数据还在 `~/Library`：只列能确定主人已经不在的。</sub>
+<p align="center">
+  <img src="docs/media/scene-uninstall-showcase.webp" width="100%" alt="Adieu 卸载应用对照图：左侧展示 Docker 关联文件与绿色证据标签，右侧展示微信聊天记录个人数据提示与只清理数据入口" />
+</p>
 
-<img src="docs/images/leftovers.webp" alt="残留文件页">
+### 把“系统数据”和卸载残留拆明白
 
-</td>
-</tr>
-<tr>
-<td width="50%" valign="top">
+系统设置里常常把几十 GB 笼统归进“系统数据”。概览页把「macOS 系统与其他」拆成系统卷、启动与恢复、待装系统更新、交换文件、睡眠镜像、系统素材、系统日志、临时文件、本地快照和应用签名副本（如 Chrome 被强退后留下的 `*.code_sign_clone`）；下方「这些大户在别处处理」单独列出 0.5 GB 以上的 iPhone/iPad 备份、照片图库、Docker 虚拟磁盘、邮件、信息附件与 GarageBand / Logic 素材，给出具体去处而不在 Adieu 里硬删。两块合在一起按 **稳妥 / 看一眼 / 别手删** 标明处理分级。若因 APFS 共用存储或系统可清除空间导致各分类相加大于总已用空间，系统一项会按实测系统项目显示并给出说明。
 
-**开机与后台**<br>
-<sub>登录项随手开关；程序已经不存在的后台服务，一键清掉。</sub>
+「应用 → 残留文件」只列“应用已经不在了”这一组。扫描只认标识符，自动跳过受 SIP 或系统保护的目录；最近 30 天仍有改动的项目会列出，但默认不勾选。
 
-<img src="docs/images/launch.webp" alt="开机与后台页">
+<p align="center">
+  <img src="docs/media/scene-system-leftovers-showcase.webp" width="100%" alt="Adieu 系统空间与残留文件对照图：左侧展示概览页展开的 macOS 系统各细分项，右侧展示已卸载应用的残留文件清单" />
+</p>
 
-</td>
-<td width="50%" valign="top">
+### 开发者空间与 Git worktree，只清可重建项
 
-**给开发者**<br>
-<sub>只清删了会自动重新下载的缓存，清理命令原样展示。</sub>
+开发工具只清删掉后能自动重新下载或生成的缓存，清理命令或待删目录原样展示：
 
-<img src="docs/images/devTools.webp" alt="开发工具页">
+- **开发缓存**：覆盖 Docker、Homebrew、Xcode（支持按子项勾选 DerivedData、真机调试符号、模拟器缓存、SwiftPM 缓存、CocoaPods 缓存及 `xcrun simctl delete unavailable` 不可用旧模拟器）、Node.js（npm / pnpm / yarn / bun / node-gyp）、Python（uv / pip，pipx 工具环境只看不清）、Conda（检测到 `conda` 命令时才执行官方清理）、Go、Rust、Flutter / Dart、Maven / Gradle、Deno、Composer、VS Code / Cursor / Windsurf、JetBrains、Playwright / Puppeteer / Cypress / Electron，以及 **AI 开发工具与 MCP**（Playwright MCP、Chrome DevTools MCP、Codex 桌面纯缓存与不再被指向的 Claude Code 旧版本，清理前检测运行中进程占用，保留登录态与会话历史）。
+- **只展示不清理**：SDK、本地 AI 模型（Hugging Face / Ollama / LM Studio / ComfyUI）、工具链、Xcode 归档与可用模拟器、OrbStack / Colima 虚拟磁盘，以及列入“永不执行”的 `docker volume prune`。
+- **Git worktree**：按项目列出分支、路径、占用与状态。已合并且工作区干净的显示蓝色「安全移除」；未提交、未合并、锁定、游离 HEAD、Git 操作未结束、含子模块或跳过状态检查文件的显示红色「强制移除」（悬停该行显示），确认后执行展示的 Git 命令。主工作区、主分支、包含其他工作区、缺失目录、状态无法确认或 Git 版本低于要求的项目均保留。**移除会直接删除整个工作区目录（含 Git 忽略文件），强制移除还会丢失未提交改动，游离 HEAD 的独有提交也可能丢失**；Git 分支本身保留。要求系统自带的 Apple Git 不低于 2.50（已实测 2.50.1、2.54.0），更低版本仅展示。项目列表缓存于本机，超过 5 分钟后台刷新，也可手动「重新统计」。
 
-</td>
-</tr>
-</table>
+<p align="center">
+  <img src="docs/media/scene-devtools-showcase.webp" width="100%" alt="Adieu 开发工具对照图：左侧展示 Docker 缓存清理命令与永不执行数据卷提示，右侧展示 Git worktree 安全移除与状态列表" />
+</p>
 
-开发工具支持 Docker、Homebrew、Xcode、Node.js（npm / pnpm / yarn / bun）、Python（uv、pip）、Conda、Go、Rust、Flutter、Maven / Gradle、Deno、Composer、VS Code / Cursor / Windsurf、JetBrains、Playwright / Puppeteer / Cypress / Electron。SDK、模型、工具链、Xcode 归档只告诉你多大，不替你做决定。
+---
 
-开发工具里的 **Git worktree** 按项目显示分支、路径、占用与状态。已合并且工作区干净的显示蓝色“安全移除”；未提交、未合并、锁定、游离 HEAD、Git 操作未结束、子模块等显示红色“强制移除”，分别确认后执行展示的 Git 命令。主工作区和主分支不提供移除；包含其他工作区、状态无法确认或 Git 版本未经验证的也保留。**移除会直接删除整个目录（含 Git 忽略的文件），强制移除还会丢失未提交改动，游离 HEAD 的独有提交也可能丢失。** 已有分支保留。移除要求系统自带的 Git（Apple Git）不低于 2.50，已实测 2.50.1 和 2.54.0；更低的版本只展示。项目列表、选中项和结果缓存在本机；超过 5 分钟后台更新，也可点“重新统计”。
+## 更多能力
 
-打开「开发工具 → **Agent 技能**」，可以管理 Codex、Claude Code 和 DeepSeek Harness 的本机用户级技能。选中一个技能后，可分别为各个 agent 启用或停用，也可以用「全部停用」一次关闭，再用「恢复启用」恢复之前启用的 agent。
+### Agent 技能（开发工具 → Agent 技能）
 
-- **仅点名调用**：在 Codex 输入 `$技能名`，在 Claude Code 或 DeepSeek Harness 输入 `/技能名`。修改后可以新开一个 agent 会话加载设置。Claude Code 写在 `~/.claude/settings.json` 的 `skillOverrides`（官方设置，和 `/skills` 菜单是同一个开关），不改技能文件；Codex 写技能里的 `agents/openai.yaml`，DeepSeek Harness 写 `SKILL.md` 开头的设置。改回自动时去掉这一项，文件回到原样。从别处链接过来的技能（比如链接到自己的 Git 仓库），Codex 和 DeepSeek Harness 的调用方式不在 Adieu 里改，请到源目录里改，免得改到仓库文件。
-- **卸载技能**：选中技能后点「卸载技能」，核对列出的启用项和停用备份，再确认永久删除。符号链接只移除链接，指向的源文件若也在确认列表中，则按该条目处理。删除成功的条目可在「最近」查看。
-- **同名技能的停用与恢复**：停用时，技能会移到对应配置目录下的 `adieu-disabled-skills`。如果外部工具重新安装了同名技能，再次停用时会分别保留新旧两份。恢复到同一安装位置时，优先使用最近停用的一份，较早的版本仍可在停用目录中找到。
-- **共享技能**：为新的 agent 启用时会复制技能文件；技能本身是链接的，就在新位置也建一个链接指向同一处，不复制出各改各的两份。单独停用 Codex 或 DeepSeek Harness 的共享技能时，仍启用的一方会使用自己的目录。其他读取共享目录的客户端也会看到目录变化。指向同一源文件的链接共用该文件的调用策略。
+管理本机用户级技能，支持 **Codex、Claude Code、DeepSeek Harness、Kiro、Antigravity** 五个客户端。选中技能后可分别启用、停用，或一键「全部停用」与「恢复启用」。
 
-Adieu 扫描 `~/.agents/skills`、`~/.codex/skills`、`~/.claude/skills` 和 `~/.dsh/skills`，并读取 Adieu 进程环境中的 `CODEX_HOME`、`CLAUDE_CONFIG_DIR`、`DSH_HOME`、`DSH_AGENTS_HOME` 覆盖路径。项目、插件、同步和内置技能由对应客户端管理。客户端自身的配置可以覆盖本机的发现和调用规则。
+- **调用方式（Codex / Claude Code / DeepSeek Harness）**：可切换为「仅点名调用」（Codex 用 `$技能名`，Claude Code 与 DeepSeek Harness 用 `/技能名`）。Claude Code 写入 `~/.claude/settings.json` 的 `skillOverrides`（官方设置，不改技能文件）；Codex 写 `agents/openai.yaml`；DeepSeek Harness 写 `SKILL.md` frontmatter。改回自动时删除对应字段。指向外部目录（如个人 Git 仓库）的软链接技能，Codex 和 DeepSeek Harness 不在 Adieu 里改源文件。Kiro 与 Antigravity 目前仅支持发现、启停与卸载，不修改调用方式。
+- **共享、停用与卸载**：为新客户端启用时复制文件；原技能本身是软链接的，在新位置同样建链接指向同一源目录。停用后的技能移到对应配置目录的 `adieu-disabled-skills`（同名多版本分开保留，恢复时优先最近一份）。点「卸载技能」会列出全部启用项和停用备份，确认后永久删除，软链接只删链接本身，结果记入「最近」。
+- **扫描路径与环境变量**：扫描 `~/.agents/skills`、`~/.codex/skills`、`~/.claude/skills`、`~/.dsh/skills`、`~/.kiro/skills`、`~/.gemini/config/skills`，并识别 Adieu 进程环境中的 `CODEX_HOME`、`CLAUDE_CONFIG_DIR`、`DSH_HOME`、`DSH_AGENTS_HOME`、`KIRO_HOME`、`ANTIGRAVITY_CONFIG_DIR`。项目级、插件与内置技能由各客户端自行管理。
 
-在「文件 → **iCloud Drive**」按文件夹浏览云端文件，顶部显示整个 iCloud Drive 在这台 Mac 上占了多少，每个文件夹后面是它（含各层子文件夹）的本机占用。点击子文件夹进入，点击上方路径可跳回任意上级。可以按名称或本机占用排序，也可以搜索整个 iCloud Drive，或从搜索结果跳到文件所在的文件夹。
+### 个人文件、iCloud Drive 与双栏搬家
 
-新建文件夹会放在当前目录。勾选文件后可重命名单个文件，或批量移动到另一个文件夹。移动窗口也支持逐级浏览和搜索目标文件夹。云端占位文件可以参与整理。改动会通过 iCloud 同步到其他设备，遇到同名项目会保留两边并报告该项。
+- **四类文件页**（安装包与压缩包、图片与视频、大文件、久未打开）：扫描桌面、文稿、下载、影片、音乐、图片六个目录（安装包与压缩包限前三者；大文件 ≥ 50 MB；久未打开 ≥ 50 MB 且 180 天未动），自动跳过 `.photoslibrary` 以及剪映、CapCut、iMovie、Final Cut 备份、音乐/GarageBand 等 9 个应用自管目录。悬停即预览，整行点击或拖动连选，顶部有一键建议勾选（图片与视频页不提供自动建议）。支持空格快速查看、↑↓ 切换、回车勾选、⌘A 全选/取消、`esc` 清空、`⌘⌫` 删除（必确认）以及「逐个看」模式（`→` 标为待删，看完统一确认）。
+- **iCloud Drive**（文件 → iCloud Drive）：扫描当前用户 iCloud Drive 里的普通文件与包文件（如 Pages / Keynote 文档包）。顶部支持切换「按文件夹」与「可回收大户」视图，展示总本机占用与各级文件夹聚合占用，支持排序、全盘搜索、新建文件夹、单文件重命名、批量移动、右键「在访达中显示」以及文件夹右键批量移除本机下载。云端占位文件可参与整理；移动或改名遇到同名项目会跳过该项、不覆盖原文件并报告冲突。对已同步且系统标为可回收的文件执行「移除下载」后，云端副本仍保留并可重新下载。
+- **双栏搬家**（文件 → 搬家）：左右两栏任选本机主目录、iCloud Drive 或外接硬盘，支持移动、复制、新建文件夹、单个及批量加前后缀改名、搜索、拖拽、☆ 收藏常用位置（外接盘未挂载时变灰）与直接删除（`⌘⌫`，必弹绝对路径确认框并记入全应用「最近」）。同盘移动瞬时完成，APFS 同盘复制优先 `clonefile`；跨盘移动先复制到临时名，核对文件数、字节数、链接数与文件夹数后再改正式名并删原件（可选逐字节核对），中断后下次提示清理半成品。重名可选两份都留、跳过或替换（直接删旧件，需再确认）。出发前校验 NTFS 只读、FAT32 4 GB 单文件限制与 FAT32/exFAT 非法字符，支持部分跳过并列出深层路径原因；仅在复制或移出 iCloud Drive 时跳过未下载占位文件。搬家/复制/改名/新建文件夹可在**搬家页右上角的「最近」**撤销（最多保留最近 50 次；撤销前核对文件身份，被动过的文件或已放入内容的文件夹不会撤销）。
 
-勾选已同步且 macOS 标为可回收的文件，再确认「移除下载」，云端文件仍可重新下载。正在同步、有待同步的更改、系统要求保留或状态不明确的项目会跳过。扫描范围为当前用户的 iCloud Drive 普通文件。
+### 开机与后台、存储日记、菜单栏与桌面小组件
 
-在「文件 → **搬家**」左右两栏各选一个位置（这台 Mac 的主目录、iCloud Drive，或插着的外接硬盘），在两边之间移动、复制文件和文件夹，也能新建文件夹、改名、在当前文件夹里按名字搜索，双击文件夹进入；每栏下面显示当前文件夹的绝对路径，确认窗口和「最近」里也写明从哪个绝对路径搬到哪个绝对路径。选中后点「删除…」（或 ⌘⌫）可以删除，确认窗口列出每项的绝对路径和大小，直接删除、不进废纸篓，记在全应用的「最近」里。常用的文件夹点路径旁的 ☆ 加进「常用位置」（文件夹右键也行），以后在栏头的位置菜单里一点就跳过去；外接盘没插时那一项变灰。可以从一栏拖到另一栏，也可以从访达拖进来；选中多项再点改名，会给它们统一加前缀或后缀。同一块盘里的移动只改位置，瞬间完成；跨盘的移动先复制到临时名字，核对文件数和大小一致后改成正式名字，再删原件，中途取消或拔盘，原件都还在，下次打开会提示清掉没复制完的临时项目。重要文件可以在确认时勾上“再逐字节核对内容”。
+- **开机与后台**：管理「登录时打开」的开关、添加与移除（含已删应用残留的失效登录项）。其他软件的后台服务仅对“程序已不存在”的项提供清理，仍在使用的折叠只读展示。软件在自身设置里登记的开机启动（系统后台任务账本 `sfltool dumpbtm`）因会触发管理员授权框，默认不自动读取；点击页面底部「读取」后缓存展示，如需关闭可跳转到系统设置。
+- **概览工具与自动规则**：支持按目标体积分层挑选的「腾出空间」、概览页「清空废纸篓…」（确认后永久删除启动盘当前用户 `~/.Trash`）、删后 2 秒自动核对真实释放量（若实际少于预期会提示本地快照、APFS 克隆或占用进程原因）。存储日记按自然日保留最后一次扫描快照（最多 60 天，至少 2 天生成周变化），支持「较上次扫描变化」对比。自动规则仅在 Adieu 运行期间按小时检查（无常驻后台守护进程），6 条规则中默认只开 2 条提醒，涉及清理或归档的规则默认关闭，需手动开启。
+- **菜单栏与桌面小组件**：菜单栏可选在图标旁显示剩余空间（低于 10% 加 `!`），面板里可直接执行开发缓存清理、已装安装包删除和启动副本删掉。桌面小组件提供小、中、大三种尺寸（沙盒只读 `~/Library/Application Support/Adieu/widget.json`）：剩余空间每 30 分钟实时读取 `/` 更新，分类分布与清理建议来自上次扫描结果，点击小组件通过 `adieu://open` 唤起主窗口。
+- **8 种界面语言**：简体中文、繁体中文、English、日本語、한국어、Español、Français、Deutsch，可在「设置 → 通用 → 语言」切换（需重启生效；简中、繁中与英文完整覆盖，其余 5 种少量近期新增文案会回退默认语言）。
 
-目标里已有同名项目时可以选：两份都留（新来的加编号）、跳过，或替换（原有的直接删除，要再确认一次）。NTFS 盘只读，FAT32 盘单个文件不能超过 4 GB，FAT32 和 exFAT 不认 `\ / : * ? " < > |` 和以空格、点结尾的名字（APFS 等其他格式原有的名字照样能放），这些在开始前就检查；只有其中几项不合格时，跳过这几项、其余照搬，并列出跳过的原因。iCloud Drive 里只在云端、还没下载的文件不能搬，要先在访达里下载；搬进搬出 iCloud Drive 会同步到你的其他设备。能搬的范围和删除一致：主目录里文件夹里面的东西（资源库除外）、iCloud Drive 和外接硬盘上的东西，保护名单照样生效。「最近」里可以撤销：改名和同盘移动直接改回去，跨盘移动再搬回原处，复制和新建文件夹要确认后删掉新的那份。iCloud Drive 页的「到搬家页整理…」会在搬家页里打开当前的 iCloud 文件夹。
+---
 
-文件页（安装包与压缩包、图片与视频、大文件、久未打开）：鼠标指着就在右边预览，整行点一下勾选、按住拖动连选；顶上一句建议一键勾上可以放心删的，按组全选；空格放大看，回车勾选或取消当前这个，⌘A 全选（再按一次全不选），esc 全部取消，⌘⌫ 删除已勾选（照样先确认），这些快捷键都以键帽的样子写在预览栏和底栏上，不用记。“逐个看”里 → 只是标成待删，看完再一起确认。
+## 让 Agent 调用 Adieu（MCP）
 
-概览页右边的“今日建议”和各文件页顶上的建议是同一套规则，点“去 X 勾选”跳过去时已经替你勾好，删不删自己定。存储日记每次扫描记一次，讲清这几天空间去了哪：哪个应用、哪个文件夹多了多少，点一下就去那一页。
-
-概览页把“macOS 系统与其他”拆开说明，每一项标着处理分级：**稳妥**（删了会自己重新生成）、**看一眼**（可能有你要的东西）、**别手删**（交给系统或对应应用处理）。有下载好待安装的系统更新时会单独列出，装完会收回启动卷和快照占的空间。iPhone/iPad 备份、照片图库、Docker 虚拟磁盘、邮件、信息附件、GarageBand / Logic 素材这类大户列在“这些大户在别处处理”，写明该在哪里、怎么清，不在 Adieu 里直接删。用 UUID 命名的应用容器会读里面的元数据认出是哪个应用的，算进那个应用的数据。
-
-点桌面小组件会打开 Adieu 的主窗口（Adieu 只在菜单栏、窗口关着时也会打开）。
-
-还有：按目标“腾出空间”、删除记录与磁盘日记、菜单栏与桌面小组件、自动规则、保护名单。
-
-### 让 agent 调用 Adieu（MCP）
-
-在「设置 → 通用」打开 **允许 agent 连接**（默认关），下面会出现一段配置提示。点「复制提示」，发给你用的 agent（Claude Code、Codex、Cursor、Claude 桌面版等），它会按自己的方式把 Adieu 登记成 MCP 服务器、自检一遍，再告诉你改了什么、要不要重启。也可以自己登记，例如 Claude Code：
+在「设置 → 通用」打开 **允许 agent 连接**（默认关闭）后，可点击「复制提示」发给任意支持 MCP 的客户端（Claude Code、Codex、Antigravity、Cursor、Claude Desktop 等），让它自行登记并自检，也可以手动注册。例如在 Claude Code 中：
 
 ```bash
 claude mcp add --scope user adieu -- /Applications/Adieu.app/Contents/MacOS/adieu-mcp
 ```
 
-Adieu 没开时，agent 第一次调用会在后台把它打开。
+同页还内置 **官方 `adieu` Skill 安装器**（可选）：列出 Codex、Claude Code、Antigravity、Kiro、DeepSeek Harness 五个客户端，默认预选本机已检测到的客户端并支持自由勾选，写入 `~/.agents/skills/adieu/SKILL.md` 后软链到所选客户端。
 
-agent 能用 Adieu 的全部功能，分三档：
+已开启开关且非示例模式时，Adieu 未运行也可在 Agent 首次调用时于后台自动拉起。31 个 MCP 工具按风险分三档：
 
-1. **查看**（磁盘概览、应用和它的数据、残留、文件分类、开发工具与工作区、登录项、Agent 技能、iCloud Drive、列目录和搜索、最近的搬家记录）：直接返回。
-2. **改动**（移动、复制、改名、新建文件夹、开关登录项、改技能设置、撤销）：第一次调用只返回预览和一个确认编号，agent 要先给你看；带着同样的参数和编号再调一次才执行。编号 10 分钟内有效，期间文件有变化会重新给预览。
-3. **删除**（卸载应用、清理应用数据、删除文件、清空废纸篓、移除 iCloud 下载、移除工作区、卸载技能）：除了预览和编号，执行前 Adieu 窗口里还会弹出清单，**必须你亲手点“删除”**，agent 点不了；点“取消”或 10 分钟不理会就什么都不删。会替换同名项目的移动、撤销复制也算这一档。
+1. **查看（17 个只读）**：`disk_overview`、`list_apps`、`app_detail`、`scan_leftovers`、`scan_files`、`dev_spaces`（只读查看，不直接替你跑开发清理命令）、`launch_items`、`list_volumes`、`list_dir`、`search_files`、`agent_skills`、`cloud_drive`、`recent_moves`、`rescan`、`diary`、`history`、`agent_audit`。支持冷启动等待并返回 `scan_meta`（标识扫描是否完成与权限是否受限）。
+2. **改动（7 个）**：`move`、`copy`、`rename`、`create_folder`、`set_login_item`、`set_skill`（支持 5 个客户端）、`undo`。首次调用只返回预览和 10 分钟有效的确认编号，携带相同参数和编号再次调用前会重新核对预览，文件有变化则拒绝执行并给出新预览。
+3. **删除（7 个及高危升级项）**：`uninstall_app`、`clean_app_data`、`delete_items`、`empty_trash`、`remove_cloud_download`（移除本机下载，云端保留）、`remove_worktree`、`uninstall_skill`，以及会替换同名项的 `move` / `copy` 和会删除新建/复制结果的 `undo`。除预览与确认编号外，执行前 **必须在 Adieu 窗口弹出的清单里由你亲手点击“删除”**，Agent 无法代点；取消或 10 分钟未处理即放弃。输入法与正在运行的应用不允许通过 MCP 卸载。
 
-连接走本机的 Unix 套接字（`~/Library/Application Support/Adieu/agent.sock`，只有你的用户账号能读写），不开网络端口。删除照样经过保护名单和同一套删除流程，结果记在“最近”里。
+通信只走本机 Unix 套接字（`~/Library/Application Support/Adieu/agent.sock`，权限 `0600`，通过 `getpeereid` 校验同用户，不开网络端口）。每次调用记入本地审计日志 `agent-audit.json`（`0600`，最多 300 条，仅记录工具、结果与目标路径，不记文件内容），可在设置页随时查看或清空。
 
-每个功能怎么用，配图写在 **[使用手册](https://adieu.lijunyu.com.cn/manual/)** 里；软件里点侧边栏底部的“?”或帮助菜单（⌘?）也能打开。
+详细图文步骤见 **[使用手册](https://adieu.lijunyu.com.cn/manual/)**，软件内按 `⌘?` 或点侧边栏底部 `?` 也可直达。
 
-## 安装
+---
 
-1. 到 [Releases](https://github.com/lijunyu726/adieu/releases) 下载最新的 `Adieu-版本号.dmg`，把 Adieu 拖进“应用程序”。
-2. 第一次打开如果被拦下（还没有经过 Apple 公证）：到 **系统设置 › 隐私与安全性**，点 **仍要打开**。
+## 安装与升级
 
-Adieu 只在这个仓库的 Releases 发布，别处下载的都不是官方版本。它免费、不订阅，只在检查更新时联网。有新版本会问你要不要更新。同意的话，它自己下载并换上，然后重新打开。还没有公证，所以换上之后第一次打开可能要再点一次“仍要打开”，完全磁盘访问权限也可能要重新允许。
+1. 前往 [GitHub Releases](https://github.com/lijunyu726/adieu/releases) 下载 `Adieu-版本号.dmg`，将 Adieu 拖入「应用程序」文件夹（直接从挂载的 DMG 盘运行时不支持原地自更新）。
+2. 首次打开若被系统拦截（尚未经 Apple 公证），请到 **系统设置 › 隐私与安全性** 点击 **仍要打开**。
+
+Adieu 仅在 GitHub Releases 分发，目前不提供 Mac App Store 或 Homebrew 安装。程序启动时和常驻每 24 小时检查一次 GitHub Releases，也可在「设置 → 关于」手动检查；确认更新后自动下载并核对 Bundle ID 与版本号，备份替换并重启，替换失败时自动回滚回旧版。
+
+自 0.1.14 起，官方安装包使用同一张自签证书重签，版本升级后完全磁盘访问与自动化权限通常无需重新允许（从 0.1.13 及更早版本升级、更换签名证书或本地临时签名编译仍需重授；登录自启项升级后也可能需在系统设置重新允许）。
 
 > [!WARNING]
-> Adieu 的所有删除都是**直接删除，不进废纸篓**，删了不能放回。卸载应用、删文件前默认会确认一次；菜单栏面板的“删除”和清掉失效的后台程序点了就做。“最近”里能看到每次删了什么。
+> **删除边界与恢复限制**：Adieu 的所有删除均为**直接永久删除，不进废纸篓，无法通过废纸篓恢复**（「最近」里的“放回原处”仅兼容早期旧版留在废纸篓的旧记录）。
+> - **始终弹窗确认**：卸载应用、清空废纸篓、搬家删除与替换、开发缓存与 worktree 清理、卸载技能、移除 iCloud 下载、腾出空间执行、文件页 `⌘⌫` 与「逐个看」、概览删签名副本、MCP 三档删除。
+> - **默认确认（可在「设置 → 安全」关闭）**：文件列表/预览删除、残留文件删除、应用「只清理数据」。
+> - **点击即执行**：菜单栏面板里的当场清理/删除/删掉操作、开机与后台页清理已失效后台程序；手动开启自动清理规则后也会按计划静默执行。
 
-在「概览」点击「清空废纸篓…」，确认后可以永久删除启动盘上当前用户废纸篓中的项目。「最近」会记录成功清理的条目。
+**默认保护名单与安全护栏**：默认双向保护 `~/.ssh`、`~/.gnupg`、`~/Library/Keychains`、`~/Library/Mobile Documents`、`~/Pictures/Photos Library.photoslibrary`（可在「设置 → 安全」增删或恢复默认）。删除路径须通过白名单深度限制、大小写与 NFC/NFD 归一化保护检查、祖先非软链防穿越校验，并在删除前做 `fileIdentity` 二次核验。
 
 <details>
-<summary><b>权限</b></summary>
+<summary><b>权限说明</b></summary>
 
 <br>
 
-| 权限 | 用途 |
-|---|---|
-| 完全磁盘访问权限 | 读取其他应用的容器。没有时应用数据会被算进“系统与其他”，残留也会找漏。授权后按 ⌘R 重新扫描 |
-| 自动化（System Events） | 读取和移除“登录时打开”的项目 |
-| 通知 | 自动规则的提醒 |
+| 权限 | 触发方式 | 用途 |
+|---|---|---|
+| 完全磁盘访问权限 | 推荐授予 | 读取其他应用容器与废纸篓。未授予时应用数据统计会偏小并被归入“系统与其他”，残留也会遗漏；授权后按 `⌘R` 重新扫描 |
+| 自动化（System Events） | 按需 | 读取和移除「登录时打开」项目 |
+| 通知 | 开启提醒规则时 | 发送自动规则提醒 |
+| 管理员密码 | 按需 | 删除归属 root 的 App Store 应用或 `/Library` 下失效后台 plist / 输入法；通过系统授权框输入，不支持 Touch ID，Adieu 不接触密码 |
+| 其他按需系统授权 | 手动触发 | 在开机与后台页点「读取」软件自设开机启动会触发 `sfltool dumpbtm` 授权；在搬家页访问外接硬盘时可能需要允许「文件与文件夹 → 可移除宗卷」 |
 
 </details>
 
 <details>
-<summary><b>已知限制</b></summary>
+<summary><b>已知限制与未实现项</b></summary>
 
 <br>
 
-- 系统级后台程序（`/Library/LaunchAgents`、`/Library/LaunchDaemons`）只在程序已不存在时清理，且只动其中单个 plist
-- Docker 不在运行时无法统计和清理
-- 应用还开着时，卸载确认框会提醒它还开着，按钮是“取消”和“强制退出并卸载”；“只清理数据”会提示“某某没有退出”，按钮是“取消”和“强制退出并清理”。强制退出会丢掉没保存的内容，想先保存就取消，自己退出后再来
-- 第三方输入法（`/Library/Input Methods`、`~/Library/Input Methods`）也列在应用里，卸载前先在系统里停用；装在 `/Library` 的要输入开机密码，删完要注销或重启一次，输入法菜单里才彻底消失
-- 应用数据按主程序和包内扩展、辅助程序的 Bundle ID 完全匹配，也读取声明的共享组；其他应用共用的数据默认不勾。卸载时还会找 `Application Support`、`Caches`、`HTTPStorages`、`Logs` 里和应用包英文名完全相同的文件夹（如 `Application Support/WeType`；也试去空格、空格换成 `-` 或 `_`、去掉 Beta 等版本后缀的写法），标“按名字找到”，默认勾选；名字短于 5 个字符、是通用词或和别的已装应用同名时不找。残留扫描仍只认标识符，同一开发者还有应用在的、只有名字的残留都不列
-- 自签证书签名（0.1.14 起）：同一台打包机签出来的版本，系统认作同一个应用，更新后不用重新允许权限；从 0.1.13 及以前更新到 0.1.14 要再允许一次。没有 Apple 公证，第一次打开仍可能要点“仍要打开”。本地 Xcode 直接编译的版本还是临时签名，每次编译后系统可能重新询问文件夹访问权限
-- 管理员授权框不提供指纹（Touch ID）选项，需要输入开机密码
+- **系统级后台程序**：`/Library/LaunchAgents` 与 `/Library/LaunchDaemons` 仅在目标程序已不存在时清理单个 plist。
+- **Docker**：Docker 未运行时无法统计和清理。
+- **运行中的应用**：卸载确认框会提示应用仍在运行，提供「取消」和「强制退出并卸载」；「只清理数据」会提示应用未退出。强制退出会丢失未保存内容，如需保存请先取消并自行退出。
+- **第三方输入法**：`/Library/Input Methods` 与 `~/Library/Input Methods` 列在已安装应用中，卸载前先停用；装在 `/Library` 下的需管理员密码，删除后需注销或重启一次输入法菜单才会彻底移除。
+- **应用数据与残留匹配边界**：卸载按主包及包内扩展/辅助程序 Bundle ID、声明的共享组匹配，同时在 `Application Support`、`Caches`、`HTTPStorages`、`Logs` 中按应用包英文名精确匹配（含去空格、换 `-`/`_`、去 Beta 等版本后缀，限纯 ASCII 且 ≥ 5 字符、排除通用词及与其他已装应用重名），标记“按名字找到”并默认勾选；残留扫描仍只认标识符，同开发者或仅按名字匹配的残留不列出。
+- **签名与分发现状**：尚未实现 Apple 公证、Mac App Store 分发与 Homebrew Cask；本地 Xcode 直接编译使用临时签名，每次重编后系统可能重新询问权限；管理员提权授权框不支持 Touch ID。
+- **明确不做**：废纸篓回滚开关、内置 AI 聊天、重复文件、深色模式、常驻后台守护进程。
 
 </details>
 
+---
+
+## 从源码构建
+
 <details>
-<summary><b>从源码构建</b></summary>
+<summary><b>展开查看构建、调试参数、测试脚本与目录结构</b></summary>
 
 <br>
 
-需要 Xcode 27 和 [XcodeGen](https://github.com/yonaskolb/XcodeGen)：
+需要支持 macOS 26 SDK 与 Swift 6 的 Xcode（已在 Xcode 27.3 验证）和 [XcodeGen](https://github.com/yonaskolb/XcodeGen)：
 
 ```bash
 brew install xcodegen
-xcodegen generate              # 新增或删除 Swift 文件后都要重新生成
+xcodegen generate              # 新增或删除 Swift 文件后重新生成
 xcodebuild -project Adieu.xcodeproj -scheme Adieu -configuration Debug \
   -derivedDataPath scratch/DerivedData build
 open scratch/DerivedData/Build/Products/Debug/Adieu.app
 ```
 
-调试参数（macOS 会自动读入 UserDefaults）：
+### 调试与截图启动参数
+
+macOS 会自动将命令行参数读入 UserDefaults：
 
 ```bash
-# 跳过欢迎页、直接打开某一页、使用示例数据（示例模式下删除只是模拟，不动真实文件）
+# 跳过欢迎页、直接打开指定页面并使用示例数据（示例模式下不扫描、不联网、不改真实文件）
 open -n scratch/DerivedData/Build/Products/Debug/Adieu.app --args \
   -didOnboard YES -AdieuSection apps -AdieuSample YES
 ```
 
-`-AdieuWorktrees YES` 在开发工具页直接显示 worktree，`-AdieuAgentSkills YES` 直接显示 Agent 技能（可与 `-AdieuSection devTools -AdieuSample YES` 组合）。
+- 导航与视图：`-AdieuSection <AppSection>`（全部 11 个入口见 `Adieu/App/RootView.swift`）、`-AdieuExpand <categoryId>`（概览页展开某分类，如 `system`）、`-AdieuSheet goal|history|diary|menuBar|onboarding`、`-AdieuFileMode grid|list|cards`、`-AdieuWorktrees YES|NO`、`-AdieuAgentSkills YES`、`-AdieuSettingsTab safety|rules|general|permissions|about`。
+- 应用与调试：`-AdieuSearch <名称>`（预填应用搜索，常配合 `-AdieuUninstall YES` 打开指定应用卸载确认）、`-AdieuLaunchHidden YES`（模拟登录后台静默启动）、`-AdieuUpdatePreview YES`（预览更新进度条，不下载不替换）、`-AdieuHangLog YES`（主线程阻塞 >100 ms 诊断日志）、`-agentAccess YES`（本地测试开启 MCP socket）。
 
-`AdieuSection` 可选值见 `Adieu/App/RootView.swift` 的 `AppSection`；`-AdieuSheet goal`（goal、history、diary）直接打开对应面板。`-AdieuLaunchHidden YES` 模拟开机自启：不弹主窗口，只在后台扫描、跑自动规则。截图用：`-AdieuFileMode grid|list|cards`（文件页的查看方式）、`-AdieuUninstall YES`（直接打开第一个应用的卸载确认）、`-AdieuSettingsTab rules`（safety、rules、general、permissions、about）、`-AdieuSheet menuBar` / `onboarding`（菜单栏面板、欢迎页放在窗口里显示）。
+### 命令行验证测试
 
-应用组件、共享组、脚本目录与残留归属验证：`scripts/test-app-scanner.sh`。只创建临时应用和数据，不卸载已安装的软件。
+所有测试均在 `scratch/` 内创建临时环境，不卸载真实应用、不清理真实缓存：
 
-Agent 技能的临时目录验证可运行 `scripts/test-agent-skills.sh`。
+- `scripts/test-trash-service.sh`：保护名单大小写/NFC-NFD 归一化、双向保护、深度边界、祖先软链穿越与 SIP/不可变标记校验。
+- `scripts/test-app-scanner.sh`：应用组件、共享组、脚本目录与残留归属校验。
+- `scripts/test-agent-skills.sh`：5 个 Agent 客户端的技能发现、启停、调用策略、软链保护与卸载校验。
+- `scripts/test-file-mover.sh`：同盘/跨盘移动、核对、取消、重名策略、逐字节核对、FAT32 限制、批量改名与撤销（临时挂载两个 40 MB 磁盘映像并在测后卸载）。
+- `scripts/test-worktrees.sh`：Git worktree 扫描、移除与缓存/扫描竞态（同时运行 `Tests/WorktreeTests.swift` 与 `Tests/WorktreeCacheTests.swift`）。
+- `scripts/test-worktree-model.sh`：删除后文件分类、侧边栏计数、建议与扫描竞态校验。
 
-搬家（同盘移动、跨盘复制核对再删原件、取消、重名的三种处理、逐字节核对、FAT32 限制与部分跳过、批量改名、撤销）：`scripts/test-file-mover.sh`。会临时挂载两个 40 MB 磁盘映像，测完卸掉。
+### 打包安装包
 
-Worktree 的临时仓库验证：`scripts/test-worktrees.sh`；删除后文件分类、侧边栏、建议与扫描竞态验证：`scripts/test-worktree-model.sh`。全部测试目录和产物在 `scratch/`，不清理真实项目。
-
-打包安装包（需要 [uv](https://docs.astral.sh/uv/)，用固定版本的 dmgbuild 排安装窗口）：
+需要 [uv](https://docs.astral.sh/uv/)（通过固定版本 `dmgbuild==1.6.5` 排版安装窗口）。脚本仅构建 `arm64`（非 Universal）；若本机钥匙串存在 `"Adieu Self Signing"` 证书则依次重签小组件、`adieu-mcp` 与主程序，找不到时回退临时签名：
 
 ```bash
 scripts/make-dmg.sh            # Release 编译，输出 scratch/Adieu-<版本>.dmg
 ```
 
-**技术栈**：SwiftUI + Swift 6，最低 macOS 26，WidgetKit 小组件；工程由 XcodeGen 从 `project.yml` 生成，`.xcodeproj` 不进仓库；不开沙盒（卸载需要读写 `~/Library` 与 `/Applications`），因此不走 Mac App Store；没有第三方依赖，也没有网络请求。
+### 技术栈与目录结构
 
-```
-project.yml          XcodeGen 配置
-Adieu/App/           入口、导航、全局状态
-Adieu/Design/        共享界面组件
-Adieu/Data/          模型、示例数据、腾出空间的计划算法
-Adieu/Scan/          真实数据读取（磁盘、应用、文件、残留、后台项、开发工具），只读
-Adieu/Actions/       会改动文件的操作：删除、历史、自动规则、日记、权限、通知
-Adieu/Features/      各页面
-Adieu/AppIcon.icon/  应用图标（Icon Composer 格式）
-AdieuWidget/         桌面小组件（小、中、大三种）
-Shared/              主程序和小组件共用的代码（写给小组件的扫描结果）
-scripts/             打包脚本与安装窗口素材
-docs/images/         README 截图（示例数据）
+SwiftUI + Swift 6，最低 macOS 26，WidgetKit 桌面小组件；工程由 XcodeGen 从 `project.yml` 生成（`Adieu.xcodeproj/` 不进仓库）；主程序不开沙盒（卸载需读写 `~/Library` 与 `/Applications`），桌面小组件独立开沙盒；无第三方 Swift 依赖，仅在检查更新时访问 GitHub Releases。
+
+```text
+project.yml            XcodeGen 工程配置
+Adieu/App/             入口、导航、全局状态、自动更新、文件夹监听与多语言
+Adieu/Design/          共享界面组件与主题样式
+Adieu/Data/            数据模型、示例数据、建议规则与腾出空间算法
+Adieu/Scan/            只读扫描（磁盘、应用、残留、文件、后台项、开发工具、worktree、技能、iCloud、配置引用）
+Adieu/Actions/         文件改动与安全护栏（永久删除、搬家、iCloud、worktree、技能设置、历史、日记、规则、权限）
+Adieu/Agent/           MCP 本机 socket 服务、31 个工具实现、删除确认弹窗、审计日志与官方 Skill 安装器
+Adieu/Features/        各功能页面与设置窗口
+Adieu/AppIcon.icon/    应用图标（Icon Composer 格式）
+AdieuMCP/              打包进 Contents/MacOS/adieu-mcp 的 stdio MCP 转发进程
+AgentShared/           主程序与 adieu-mcp 共用的工具清单与 socket 路径定义
+AdieuWidget/           桌面小组件（小、中、大三种尺寸）
+Shared/                主程序与小组件共用的数据快照结构
+Tests/                 7 个命令行测试源文件
+scripts/               打包脚本、安装窗口素材与 6 个验证脚本
+docs/adieu-skill/      官方 adieu Skill 规范文档
+docs/media/            README 首图、三组场景对照图与静音演示视频/动图
+docs/images/           图标、下载按钮与早期示例截图素材
 ```
 
 </details>
